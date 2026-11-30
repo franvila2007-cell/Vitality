@@ -153,12 +153,11 @@ export default async function CrmRevenuePage({ searchParams }: { searchParams: P
           {coaching.length > 0 && <Row label="Average package" value={sum(coaching) / coaching.length} muted />}
         </Card>
 
-        <Card title="8-Week Challenge" value={euro(sum(challenge))} sub={`${challenge.length} spot${challenge.length === 1 ? '' : 's'} sold`} accent="text-[#26A88A]">
+        {challenge.length > 0 && <Card title="8-Week Challenge" value={euro(sum(challenge))} sub={`${challenge.length} spot${challenge.length === 1 ? '' : 's'} sold`} accent="text-[#26A88A]">
           <Row label="Early bird · €197" count={earlyBird.length} value={sum(earlyBird)} dot="bg-[#26A88A]" />
           <Row label="Full price · €247" count={fullPrice.length} value={sum(fullPrice)} dot="bg-[#26A88A]/50" />
           {otherPrice.length > 0 && <Row label="Other price" count={otherPrice.length} value={sum(otherPrice)} />}
-          {challenge.length === 0 && <p className="text-sm text-neutral-400">No challenge spots sold in this period.</p>}
-        </Card>
+        </Card>}
 
         <Card title="Meal plans" value={euro(mealPlanTotal)} sub={`${vitality.length + ibf.length} plan${vitality.length + ibf.length === 1 ? '' : 's'} sold`} accent="text-[#2a8fbf]">
           <Row label="Vitality" count={vitality.length} value={sum(vitality)} dot="bg-[#2a8fbf]" />

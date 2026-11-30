@@ -11,7 +11,7 @@ export const INBOXES: { key: InboxKey; href: string; title: string; subtitle: st
   { key: 'assessments', href: '/coach/assessments', title: 'Assessments', subtitle: 'New client onboarding', formPath: '/assessment' },
   { key: 'ironbodyfit', href: '/coach/meal-plans', title: 'IronBodyFit', subtitle: 'IronBodyFit meal plans', formPath: '/ironbodyfit-meal-plans' },
   { key: 'vitality', href: '/coach/v-plans', title: 'V Plans', subtitle: 'Vitality client meal plans', formPath: '/vitality-meal-plan' },
-  { key: 'challenge', href: '/coach/challenge', title: '8-Week Challenge', subtitle: 'Challenge intakes', formPath: '/challenge/intake' },
+  // The 8-Week Challenge inbox was removed (Nov 2026): its box is gone and /coach/challenge redirects home. The data is kept.
 ];
 
 export type InboxCounts = Record<InboxKey, { total: number; fresh: number }>;

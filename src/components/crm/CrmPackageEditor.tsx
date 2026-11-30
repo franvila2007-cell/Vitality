@@ -181,10 +181,13 @@ export default function CrmPackageEditor({ contactId, brand, initial, defaultSta
           ))}
         </div>
       </div>
-      <div>
-        <p className="text-2xs text-neutral-500 mb-1.5">8-Week Challenge</p>
-        <Choice on={pkg === '8_week_challenge'} onClick={() => choose('8_week_challenge')} title="Vitality 8-Week Challenge" sub={`one payment · ${PACKAGE_META['8_week_challenge'].prices!.map((o) => `${o.label} ${euro(o.price)}`).join(' / ')}`} wide />
-      </div>
+      {/* No longer sold: only shown for someone already recorded on it. */}
+      {initial.package === '8_week_challenge' && (
+        <div>
+          <p className="text-2xs text-neutral-500 mb-1.5">8-Week Challenge</p>
+          <Choice on={pkg === '8_week_challenge'} onClick={() => choose('8_week_challenge')} title="Vitality 8-Week Challenge" sub={`one payment · ${PACKAGE_META['8_week_challenge'].prices!.map((o) => `${o.label} ${euro(o.price)}`).join(' / ')}`} wide />
+        </div>
+      )}
       <div>
         <p className="text-2xs text-neutral-500 mb-1.5">Meal plan</p>
         <Choice on={pkg === 'meal_plan'} onClick={() => choose('meal_plan')} title={`${BRAND_META[brand].label} meal plan`} sub={`one-off · ${euro(priceFor('meal_plan') ?? 69.99)}`} wide />
