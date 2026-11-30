@@ -43,6 +43,8 @@ export type CrmContactRow = {
   package_list_price: number | null;
   /** free (complimentary) client: all the perks, no price, no payments, no revenue */
   is_free: boolean;
+  /** stopped part-way through: the day, why, and the package price before it was cut down to what they kept */
+  stopped_on: string | null; stopped_reason: string | null; price_before_stop: number | null;
   payment_plan: CrmPaymentPlan | null; payment_method: string | null;
   /** list order — IronBodyFit follows the coach's sheet; new contacts go last */
   list_position: number;

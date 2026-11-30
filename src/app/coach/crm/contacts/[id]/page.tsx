@@ -8,6 +8,7 @@ import { weightProgress } from '@/lib/crm/progress';
 import CrmPayments from '@/components/crm/CrmPayments';
 import { packageContext } from '@/lib/crm/packages';
 import CrmPackageEditor from '@/components/crm/CrmPackageEditor';
+import CrmStopPackage from '@/components/crm/CrmStopPackage';
 import CrmIbfPaid from '@/components/crm/CrmIbfPaid';
 import Image from 'next/image';
 import { ago, daysSince, euroExact, shortDate } from '@/lib/crm/format';
@@ -140,6 +141,12 @@ export default async function CrmContactPage({ params }: { params: Promise<{ id:
           defaultStart={pkgCtx.defaultStart}
           suggestedPrices={pkgCtx.suggestedPrices}
         />
+        {c.package && c.package_start && (
+          <div className="mt-3 flex flex-col">
+            <CrmStopPackage contactId={c.id} brand={c.brand} pkg={c.package} isFree={c.is_free} price={c.package_price != null ? Number(c.package_price) : null} start={c.package_start} plan={c.payment_plan} method={c.payment_method}
+              stoppedOn={c.stopped_on} stoppedReason={c.stopped_reason} priceBeforeStop={c.price_before_stop != null ? Number(c.price_before_stop) : null} />
+          </div>
+        )}
       </div>
 
       {(c.package || payments.length > 0) && (

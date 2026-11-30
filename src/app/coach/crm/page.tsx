@@ -39,7 +39,7 @@ export default async function CrmOverviewPage() {
   const d90 = new Date(nowMs - 90 * DAY).toISOString();
 
   const [contactsRes, tasksRes, activityRes, clientsRes, paymentsRes] = await Promise.all([
-    supabase.from('crm_contacts').select('id, full_name, source, stage, brand, created_at, client_id, package, package_price, package_start, payment_plan, is_free').limit(10000),
+    supabase.from('crm_contacts').select('id, full_name, source, stage, brand, created_at, client_id, package, package_price, package_start, payment_plan, is_free, price_before_stop').limit(10000),
     supabase.from('crm_tasks').select('id, title, due_on, done_at, contact_id').is('done_at', null).order('due_on').limit(50),
     // Bulk-import entries (e.g. the IronBodyFit client sheet) would drown out real activity.
     supabase.from('crm_activities').select('id, contact_id, kind, body, meta, created_at').is('meta->>import', null).order('created_at', { ascending: false }).limit(10),
@@ -55,6 +55,9 @@ export default async function CrmOverviewPage() {
   // ── Money ──
   const soldThisMonth = contacts.filter((c) => !c.is_free && c.package && c.package_start && c.package_start >= monthStart && c.package_start <= today);
   const revenue = soldThisMonth.reduce((a, c) => a + (Number(c.package_price) || 0), 0);
+  // Packages sold this month whose client later stopped: already taken off the revenue above.
+  const stoppedThisMonth = soldThisMonth.filter((c) => c.price_before_stop != null);
+  const stoppedDeducted = stoppedThisMonth.reduce((a, c) => a + (Number(c.price_before_stop) - (Number(c.package_price) || 0)), 0);
   const collectedThisMonth = payments.filter((p) => p.paid_on && p.paid_on >= monthStart && p.paid_on <= today);
   const cash = collectedThisMonth.reduce((a, p) => a + Number(p.amount), 0);
   const unpaid = payments.filter((p) => !p.paid_on);
@@ -110,7 +113,7 @@ export default async function CrmOverviewPage() {
     <div className="flex flex-col gap-6">
       <Section title={`Money · ${monthName}`} action={<Link href="/coach/crm/revenue" className="text-xs font-medium text-brand-dark hover:opacity-70">Revenue breakdown →</Link>}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Kpi label="Revenue" value={euro(revenue)} sub={`${soldThisMonth.length} package${soldThisMonth.length === 1 ? '' : 's'} sold`} tone="brand" />
+          <Kpi label="Revenue" value={euro(revenue)} sub={`${soldThisMonth.length} package${soldThisMonth.length === 1 ? '' : 's'} sold${stoppedDeducted > 0.004 ? ` · −${euro(stoppedDeducted)} stopped early` : ''}`} tone="brand" />
           <Kpi label="Cash collected" value={euro(cash)} sub={`${collectedThisMonth.length} payment${collectedThisMonth.length === 1 ? '' : 's'} received`} tone="good" />
           <Kpi label="Outstanding" value={euro(outstanding)} sub={overdue.length ? `${euro(overdueSum)} overdue` : 'nothing overdue'} tone={overdue.length ? 'bad' : undefined} />
           <Kpi label="Monthly payers" value={String(monthlyPayers.length)} sub={dueThisMonth ? `${euro(dueThisMonth)} still due this month` : 'all paid this month'} />

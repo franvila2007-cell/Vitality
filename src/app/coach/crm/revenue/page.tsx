@@ -49,7 +49,7 @@ export default async function CrmRevenuePage({ searchParams }: { searchParams: P
     : ['0000-01-01', '9999-12-31'];
 
   const [contactsRes, paymentsRes] = await Promise.all([
-    supabase.from('crm_contacts').select('id, full_name, brand, stage, package, package_price, package_start, is_free').not('package', 'is', null).limit(10000),
+    supabase.from('crm_contacts').select('id, full_name, brand, stage, package, package_price, package_start, is_free, price_before_stop').not('package', 'is', null).limit(10000),
     supabase.from('crm_payments').select('amount, due_on, paid_on').limit(20000),
   ]);
   const contacts = contactsRes.data || [];
@@ -64,6 +64,9 @@ export default async function CrmRevenuePage({ searchParams }: { searchParams: P
     .map((c) => ({ id: c.id, name: c.full_name, pkg: c.package as CrmPackage, cat: catOf(c), price: Number(c.package_price), date: c.package_start as string }))
     .sort((a, b) => b.date.localeCompare(a.date));
   const inRange = sales.filter((s) => s.date >= from && s.date < to);
+  // Clients who stopped part-way: their package was cut down to what they kept, so it's already off the total.
+  const stopped = contacts.filter((c) => !c.is_free && c.price_before_stop != null && c.package_start && c.package_start >= from && c.package_start < to);
+  const stoppedDeducted = stopped.reduce((a, c) => a + (Number(c.price_before_stop) - (Number(c.package_price) || 0)), 0);
 
   const sum = (list: { price: number }[]) => list.reduce((a, s) => a + s.price, 0);
   const byCat = (cat: Cat) => inRange.filter((s) => s.cat === cat);
@@ -114,6 +117,12 @@ export default async function CrmRevenuePage({ searchParams }: { searchParams: P
         <p className="text-2xs text-neutral-400">
           {inRange.length} sale{inRange.length === 1 ? '' : 's'} · {euro(cash)} cash collected{freeCount > 0 ? ` · ${freeCount} free client${freeCount === 1 ? '' : 's'} not counted` : ''}
         </p>
+        {stopped.length > 0 && stoppedDeducted > 0.004 && (
+          <p className="text-2xs text-[#8a5a14] mt-0.5">
+            −{euro(stoppedDeducted)} already taken off for {stopped.length} client{stopped.length === 1 ? '' : 's'} who stopped early:{' '}
+            {stopped.map((c, i) => <span key={c.id}>{i > 0 ? ', ' : ''}<Link href={`/coach/crm/contacts/${c.id}`} className="underline">{c.full_name}</Link></span>)}
+          </p>
+        )}
         {total > 0 && (
           <>
             <div className="flex h-2.5 rounded-full overflow-hidden bg-neutral-100 mt-3">

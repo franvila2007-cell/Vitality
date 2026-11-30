@@ -97,7 +97,7 @@ export default function CrmPackageEditor({ contactId, brand, initial, defaultSta
     const { error: upErr } = await supabase.from('crm_contacts').update({
       package: pkg, package_price: n, package_list_price: !free && discount > 0 ? list : null, package_start: start, is_free: free,
       payment_plan: free ? 'full' : effectivePlan, payment_method: free ? null : method,
-      stage: 'won', lost_reason: null,
+      stage: 'won', lost_reason: null, stopped_on: null, stopped_reason: null, price_before_stop: null,
     }).eq('id', contactId);
     if (upErr) { setBusy(false); setError("Couldn't save. Try again."); return; }
 

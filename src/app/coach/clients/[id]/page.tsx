@@ -18,6 +18,7 @@ import { computeDayRank, RANK_META } from '@/lib/ranking';
 import { HABIT_SCHEDULE_COLUMNS, completionsByDate, habitDay, type Habit } from '@/lib/habits';
 import { coachToday } from '@/lib/date';
 import { packageContext } from '@/lib/crm/packages';
+import CrmStopPackage from '@/components/crm/CrmStopPackage';
 import CrmPackageEditor from '@/components/crm/CrmPackageEditor';
 import BookingAccessCard from '@/components/coach/BookingAccessCard';
 import { bookingAccess } from '@/lib/bookingAccess';
@@ -57,7 +58,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .from('coach_daily_messages').select('date, body').eq('user_id', id)
     .order('date', { ascending: false }).limit(40);
   const [{ data: crmContact }, pkgCtx] = await Promise.all([
-    supabase.from('crm_contacts').select('id, brand, package, package_price, package_list_price, package_start, payment_plan, payment_method, is_free').eq('client_id', id).maybeSingle(),
+    supabase.from('crm_contacts').select('id, brand, package, package_price, package_list_price, package_start, payment_plan, payment_method, is_free, stopped_on, stopped_reason, price_before_stop').eq('client_id', id).maybeSingle(),
     packageContext(supabase, id),
   ]);
   const access = await bookingAccess(supabase, id);
@@ -162,6 +163,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               defaultStart={pkgCtx.defaultStart}
               suggestedPrices={pkgCtx.suggestedPrices}
             />
+            {crmContact.package && crmContact.package_start && (
+              <div className="mt-3 flex flex-col">
+                <CrmStopPackage contactId={crmContact.id} brand={crmContact.brand} pkg={crmContact.package} isFree={crmContact.is_free} price={crmContact.package_price != null ? Number(crmContact.package_price) : null} start={crmContact.package_start} plan={crmContact.payment_plan} method={crmContact.payment_method}
+                  stoppedOn={crmContact.stopped_on} stoppedReason={crmContact.stopped_reason} priceBeforeStop={crmContact.price_before_stop != null ? Number(crmContact.price_before_stop) : null} />
+              </div>
+            )}
           </div>
         )}
 
