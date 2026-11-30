@@ -51,10 +51,11 @@ export const academyPath = (n: number) => `course-${String(n).padStart(2, '0')}.
 export const isAcademyCourse = (n: number) => ACADEMY_MILESTONES.some((m) => m.courses.some((c) => c.n === n));
 
 // 1-1 coaching clients (3 months / 6 months / 1 year package in the CRM) get the
-// Academy automatically — same packages as the Calls tab.
+// Academy automatically. It's theirs for life: a client who stopped part-way
+// (stopped_on set) keeps all the courses even though their calls are switched off.
 const ONE_TO_ONE: string[] = PACKAGES.filter((p) => p.kind === 'coaching').map((p) => p.key);
 
 export async function hasAcademyAccess(db: SupabaseClient<Database>, clientId: string): Promise<boolean> {
-  const { data } = await db.from('crm_contacts').select('package').eq('client_id', clientId).maybeSingle();
-  return !!data?.package && ONE_TO_ONE.includes(data.package);
+  const { data } = await db.from('crm_contacts').select('package, stopped_on').eq('client_id', clientId).maybeSingle();
+  return (!!data?.package && ONE_TO_ONE.includes(data.package)) || (!!data?.stopped_on && !!data.package);
 }

@@ -129,7 +129,7 @@ export default function CrmStopPackage({ contactId, brand, pkg, isFree, price, s
         <p className="text-xs font-semibold">They stopped part-way</p>
         <button type="button" onClick={() => setOpen(false)} className="text-2xs text-neutral-400 hover:text-neutral-700">Cancel</button>
       </div>
-      <p className="text-2xs text-neutral-500">The package is cut down to what they keep, their remaining payments are removed, and they move to Past client. The difference comes off your revenue.</p>
+      <p className="text-2xs text-neutral-500">The package is cut down to what they keep, their remaining payments are removed, and they move to Past client. The difference comes off your revenue. They keep the 24 Academy courses for life; booking calls is switched off.</p>
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1">
           <span className="text-2xs text-neutral-500">Day they stopped</span>
