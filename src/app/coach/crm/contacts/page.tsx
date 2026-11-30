@@ -37,7 +37,7 @@ export default async function CrmContactsPage({ searchParams }: { searchParams: 
 
   let query = supabase
     .from('crm_contacts')
-    .select('id, full_name, email, phone, source, stage, tags, last_activity_at, client_id, brand, package, package_price, package_start, payment_plan, list_position, is_free')
+    .select('id, full_name, email, phone, source, stage, tags, last_activity_at, client_id, brand, package, package_price, package_start, payment_plan, list_position, is_free, stopped_on')
     .order('last_activity_at', { ascending: false })
     .limit(1000);
   if (STAGES.some((s) => s.key === stage)) query = query.eq('stage', stage as CrmStage);
@@ -151,7 +151,7 @@ export default async function CrmContactsPage({ searchParams }: { searchParams: 
                         {c.full_name.trim().charAt(0).toUpperCase() || '?'}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium truncate">{c.full_name}</p>
+                        <p className="text-sm font-medium truncate">{c.full_name}{c.stopped_on && <span className="ml-2 align-middle rounded-full bg-[#fdf3e7] px-2 py-0.5 text-3xs font-semibold uppercase tracking-wide text-[#8a5a14]">⏹ Stopped</span>}</p>
                         <p className="text-2xs text-neutral-400 truncate">
                           {t && c.stage === 'won'
                             ? <>

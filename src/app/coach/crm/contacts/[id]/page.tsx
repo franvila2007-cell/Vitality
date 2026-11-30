@@ -84,6 +84,7 @@ export default async function CrmContactPage({ params }: { params: Promise<{ id:
                 <Image src={BRAND_META[c.brand].logo} alt="" width={12} height={11} />{BRAND_META[c.brand].label}
               </span>
               {type && <span className={`rounded-full px-2 py-0.5 text-3xs font-semibold uppercase tracking-wide ${CLIENT_TYPE_META[type].chip}`}>{CLIENT_TYPE_META[type].label}</span>}
+              {c.stopped_on && <span className="rounded-full bg-[#fdf3e7] px-2 py-0.5 text-3xs font-semibold uppercase tracking-wide text-[#8a5a14]" title={c.stopped_reason ?? undefined}>⏹ Stopped early · {shortDate(c.stopped_on)}</span>}
               <CrmPlanStatus id={c.id} tags={c.tags} email={c.email} name={c.full_name} size="sm" />
             </div>
             <p className="text-2xs text-neutral-400 mt-0.5">

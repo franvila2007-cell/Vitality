@@ -19,6 +19,7 @@ import { HABIT_SCHEDULE_COLUMNS, completionsByDate, habitDay, type Habit } from 
 import { coachToday } from '@/lib/date';
 import { packageContext } from '@/lib/crm/packages';
 import CrmStopPackage from '@/components/crm/CrmStopPackage';
+import { shortDate } from '@/lib/crm/format';
 import CrmPackageEditor from '@/components/crm/CrmPackageEditor';
 import BookingAccessCard from '@/components/coach/BookingAccessCard';
 import { bookingAccess } from '@/lib/bookingAccess';
@@ -142,6 +143,11 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <div>
             <h1 className="text-h1 font-semibold">{profileRes.data.full_name || profileRes.data.email}</h1>
             <p className="text-sm text-neutral-400">{profileRes.data.email}</p>
+            {crmContact?.stopped_on && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#fdf3e7] px-2.5 py-1 text-xs font-semibold text-[#8a5a14]">
+                ⏹ Stopped early · {shortDate(crmContact.stopped_on)}{crmContact.stopped_reason ? ` · ${crmContact.stopped_reason}` : ''} <span className="font-normal opacity-70">· keeps the Academy</span>
+              </p>
+            )}
           </div>
           <Link href={`/coach/clients/${id}/view`} className="flex-shrink-0 rounded-lg border border-border text-neutral-600 px-3 py-2 text-xs font-medium hover:border-brand hover:text-brand-dark transition-colors">
             👁 View their app

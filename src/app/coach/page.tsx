@@ -9,6 +9,7 @@ import PrefetchOnIntentLink from '@/components/PrefetchOnIntentLink';
 import { InboxCards } from '@/components/coach/FormInboxes';
 import { HABIT_SCHEDULE_COLUMNS, completionsByDate, habitDay } from '@/lib/habits';
 import { getInboxCounts } from '@/lib/coach/formInboxes';
+import { shortDate } from '@/lib/crm/format';
 
 // Auth/role guard and the top header bar now live in coach/layout.tsx.
 export default async function CoachPage() {
@@ -16,6 +17,9 @@ export default async function CoachPage() {
 
   const { data: clients } = await supabase.from('profiles').select('id, full_name, email').eq('role', 'client').is('archived_at', null).order('full_name');
   const { data: archivedClients } = await supabase.from('profiles').select('id, full_name, email').eq('role', 'client').not('archived_at', 'is', null).order('full_name');
+  // Clients who stopped part-way through their package (marked in the CRM) get a badge.
+  const { data: stoppedRows } = await supabase.from('crm_contacts').select('client_id, stopped_on').not('stopped_on', 'is', null).not('client_id', 'is', null);
+  const stoppedOn = new Map((stoppedRows || []).map((r) => [r.client_id as string, r.stopped_on as string]));
   // Totals + what needs attention for the three form inboxes boxed at the top.
   const inboxCounts = await getInboxCounts(supabase);
 
@@ -151,7 +155,10 @@ export default async function CoachPage() {
                   title={status || 'no data yet'}
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{client.full_name || client.email}</p>
+                  <p className="text-sm font-medium truncate">
+                    {client.full_name || client.email}
+                    {stoppedOn.has(client.id) && <span className="ml-2 align-middle rounded-full bg-[#fdf3e7] px-2 py-0.5 text-3xs font-semibold uppercase tracking-wide text-[#8a5a14]" title={`Stopped early on ${shortDate(stoppedOn.get(client.id)!)}`}>⏹ Stopped</span>}
+                  </p>
                   <p className="text-xs text-neutral-400 truncate">
                     {profile ? `${profile.goal_type === 'lose' ? 'Losing' : 'Gaining'} to ${profile.goal_weight}kg` : 'No program set up'}
                   </p>
