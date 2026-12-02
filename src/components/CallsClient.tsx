@@ -7,7 +7,7 @@ import { addDays } from '@/lib/date';
 type Kind = 'check_in' | 'info';
 type Mine = { id: string; kind: Kind; starts_at: string; duration_min: number };
 type Week = { monday: string; open: boolean; opensAt: string | null; slots: Record<string, string[]> | null; mine: Mine[] };
-type Data = { enabled: boolean; videoLink?: string; weeks: Week[] };
+type Data = { enabled: boolean; videoLink?: string; /** coach-set cap on calls (null = none) and how many are left under it */ callLimit?: number | null; callsLeft?: number | null; weeks: Week[] };
 
 const KINDS: { kind: Kind; title: string; blurb: string; emoji: string }[] = [
   { kind: 'check_in', title: 'Check-in call', blurb: 'Your weekly catch-up: how it’s going and what’s next.', emoji: '✅' },
@@ -100,6 +100,14 @@ export default function CallsClient() {
         </div>
       )}
 
+      {data && data.enabled && data.callLimit != null && data.callsLeft != null && (
+        <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-neutral-700">
+          📞 {data.callsLeft > 0
+            ? <>You have <b>{data.callsLeft} {data.callsLeft === 1 ? 'call' : 'calls'}</b> left to book with Francesco.</>
+            : <>You’ve used {data.callLimit === 1 ? 'your call' : `your ${data.callLimit} calls`}. Message Francesco if you’d like another.</>}
+        </p>
+      )}
+
       {data && data.enabled && week?.open && (
         <div className="mt-4 flex flex-col gap-3">
           {KINDS.map(({ kind, title, blurb, emoji }) => {
@@ -121,7 +129,7 @@ export default function CallsClient() {
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {!c && hasFreeTimes && <button onClick={() => { setNotice(null); setPicking({ kind }); }} className="flex-1 rounded-xl bg-brand py-3 text-sm font-semibold text-white active:scale-[0.98]">Choose a time</button>}
+                  {!c && hasFreeTimes && data.callsLeft !== 0 && <button onClick={() => { setNotice(null); setPicking({ kind }); }} className="flex-1 rounded-xl bg-brand py-3 text-sm font-semibold text-white active:scale-[0.98]">Choose a time</button>}
                   {c && !past && (
                     <>
                       {data.videoLink && <a href={data.videoLink} target="_blank" rel="noopener noreferrer" className="basis-full rounded-xl bg-brand py-3 text-center text-sm font-semibold text-white active:scale-[0.98]">📹 Join video call</a>}

@@ -286,9 +286,9 @@ export type Database = {
       >;
       // Who may book calls in the app (0032_client_booking_access.sql): the coach's explicit choice per client.
       client_booking_access: Table<
-        { client_id: string; allowed: boolean; updated_at: string },
-        { client_id: string; allowed: boolean; updated_at?: string },
-        { client_id?: string; allowed?: boolean; updated_at?: string }
+        { client_id: string; allowed: boolean | null; updated_at: string; academy_allowed: boolean | null; call_limit: number | null; call_limit_since: string | null },
+        { client_id: string; allowed?: boolean | null; updated_at?: string; academy_allowed?: boolean | null; call_limit?: number | null; call_limit_since?: string | null },
+        { client_id?: string; allowed?: boolean | null; updated_at?: string; academy_allowed?: boolean | null; call_limit?: number | null; call_limit_since?: string | null }
       >;
       coach_settings: Table<
         CoachSettingsRow,

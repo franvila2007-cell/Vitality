@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { computeBooking, json, loadContext, requireClient } from '@/lib/bookingServer';
+import { bookingAccess } from '@/lib/bookingAccess';
 import { maltaParts, weekStartOf } from '@/lib/calls';
 import { notifyCoach } from '@/lib/bookingNotify';
 import { emailClientBooking } from '@/lib/clientBookingEmail';
@@ -37,6 +38,11 @@ export async function POST(req: Request) {
   try {
     const ctx = await loadContext();
     if (!ctx.settings.enabled) return json({ error: 'Booking is switched off right now.' }, 403);
+    // A coach-set cap ("1 call" / "2 calls"): moving a booked call is fine, a new one needs a call left.
+    if (!replaceId) {
+      const access = await bookingAccess(createAdminClient(), who.userId);
+      if (access.callsLeft !== null && access.callsLeft <= 0) return json({ error: `You’ve used ${access.callLimit === 1 ? 'your call' : `your ${access.callLimit} calls`}. Message Francesco if you’d like another.`, code: 'call_limit' }, 403);
+    }
     const data = await computeBooking(ctx, who.userId, new Date(), replaceId);
     if (data.unavailable) return json({ error: 'Booking is paused for a moment — please try again in a few minutes.' }, 503);
 

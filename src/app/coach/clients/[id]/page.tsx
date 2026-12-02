@@ -23,6 +23,7 @@ import { shortDate } from '@/lib/crm/format';
 import CrmPackageEditor from '@/components/crm/CrmPackageEditor';
 import BookingAccessCard from '@/components/coach/BookingAccessCard';
 import { bookingAccess } from '@/lib/bookingAccess';
+import { academyAccess } from '@/lib/academy';
 import { computeMicroTotals, type MicronutrientKey } from '@/lib/micronutrients';
 import { getProjections, computeMonthColors, STATUS_META, type GoalType } from '@/lib/progress';
 
@@ -62,7 +63,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     supabase.from('crm_contacts').select('id, brand, package, package_price, package_list_price, package_start, payment_plan, payment_method, is_free, stopped_on, stopped_reason, price_before_stop').eq('client_id', id).maybeSingle(),
     packageContext(supabase, id),
   ]);
-  const access = await bookingAccess(supabase, id);
+  const [access, academy] = await Promise.all([bookingAccess(supabase, id), academyAccess(supabase, id)]);
   const clientProfile = clientProfileRes.data;
   const targets = targetsRes.data;
   const habits = habitsRes.data || [];
@@ -178,7 +179,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           </div>
         )}
 
-        <BookingAccessCard clientId={id} initial={{ allowed: access.allowed, source: access.source }} />
+        <BookingAccessCard clientId={id} initial={{ calls: { allowed: access.allowed, source: access.source, callLimit: access.callLimit, callsLeft: access.callsLeft }, academy }} />
 
         {clientProfile ? (
           <div className="bg-surface border border-border rounded-2xl p-4 grid grid-cols-3 gap-2 text-center">

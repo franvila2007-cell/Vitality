@@ -53,9 +53,23 @@ export const isAcademyCourse = (n: number) => ACADEMY_MILESTONES.some((m) => m.c
 // 1-1 coaching clients (3 months / 6 months / 1 year package in the CRM) get the
 // Academy automatically. It's theirs for life: a client who stopped part-way
 // (stopped_on set) keeps all the courses even though their calls are switched off.
+// The coach can also switch it on or off for any one client (client_booking_access.academy_allowed),
+// which always wins.
 const ONE_TO_ONE: string[] = PACKAGES.filter((p) => p.kind === 'coaching').map((p) => p.key);
 
+export type AcademyAccess = { allowed: boolean; source: 'coach' | 'package' | 'stopped' | 'none' };
+
+export async function academyAccess(db: SupabaseClient<Database>, clientId: string): Promise<AcademyAccess> {
+  const [{ data: override }, { data }] = await Promise.all([
+    db.from('client_booking_access').select('academy_allowed').eq('client_id', clientId).maybeSingle(),
+    db.from('crm_contacts').select('package, stopped_on').eq('client_id', clientId).maybeSingle(),
+  ]);
+  if (override?.academy_allowed != null) return { allowed: override.academy_allowed, source: 'coach' };
+  if (data?.package && ONE_TO_ONE.includes(data.package)) return { allowed: true, source: data.stopped_on ? 'stopped' : 'package' };
+  if (data?.stopped_on && data.package) return { allowed: true, source: 'stopped' };
+  return { allowed: false, source: 'none' };
+}
+
 export async function hasAcademyAccess(db: SupabaseClient<Database>, clientId: string): Promise<boolean> {
-  const { data } = await db.from('crm_contacts').select('package, stopped_on').eq('client_id', clientId).maybeSingle();
-  return (!!data?.package && ONE_TO_ONE.includes(data.package)) || (!!data?.stopped_on && !!data.package);
+  return (await academyAccess(db, clientId)).allowed;
 }

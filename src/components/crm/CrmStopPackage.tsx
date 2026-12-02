@@ -103,7 +103,8 @@ export default function CrmStopPackage({ contactId, brand, pkg, isFree, price, s
     router.refresh();
   }
 
-  if (isFree) return null;
+  // Stopping part-way only makes sense for 1-1 coaching (meal plans and the like are one-off).
+  if (isFree || PACKAGE_META[pkg].kind !== 'coaching') return null;
 
   if (stoppedOn) {
     return (
