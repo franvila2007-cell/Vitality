@@ -3,7 +3,7 @@
 //   recipes → Claude writes the recipes; portions fitted from USDA data
 //   repair  → replace any recipe that couldn't reach its calories
 //   photos  → find, check and store a stock photo for every recipe
-//   checks  → validate everything and write the Gamma instructions
+//   checks  → validate everything; the plan then waits for the coach's tick
 // Each step is a short server call whose output is saved on the meal_plans
 // row, so a timeout or crash resumes from the last finished step. Server-only.
 import type { Answers } from '@/lib/assessment/questions';
@@ -12,9 +12,8 @@ import { allowedIngredients, readIntake, type Intake } from './intake';
 import { calculateTargets, type Targets } from './targets';
 import { proposeRecipes, repairRecipes, type Recipe } from './recipes';
 import { validatePlan, type Issue } from './validate';
-import { buildGammaPrompt, checkGammaPrompt } from './gammaContent';
 import type { ClaudeUsage } from './claude';
-import { findPhoto, type ChosenPhoto } from './photos';
+import { findPhoto, type ChosenPhoto, type PhotoOption } from './photos';
 import { buildLibraryHtml } from './libraryDoc';
 import { ibfLocation } from './questions';
 
@@ -30,6 +29,8 @@ export type PlanState = {
   recipes?: Recipe[];
   /** Per recipe name: the chosen photo, or null when none matched */
   photos?: Record<string, ChosenPhoto | null>;
+  /** Per recipe name: other photos the coach can swap in on the review screen */
+  photoOptions?: Record<string, PhotoOption[]>;
   usage?: ClaudeUsage[];
 };
 
@@ -42,13 +43,13 @@ export type StageResult = {
   state: PlanState;
   next: Stage;
   /** set when the build has finished */
-  outcome?: { issues: Issue[]; gamma: { title: string; prompt: string }; libraryHtml: string };
+  outcome?: { issues: Issue[]; libraryHtml: string };
 };
 
 const MAX_ATTEMPTS = 3;
 const LEASE_MS = 5 * 60 * 1000;
 
-const hydrate = (s: StoredIntake): Intake => ({ ...s, allowed: allowedIngredients(s.rules), usage: null });
+export const hydrate = (s: StoredIntake): Intake => ({ ...s, allowed: allowedIngredients(s.rules), usage: null });
 
 /** Runs one stage on in-memory state. No database access — the dry-run script uses this directly. */
 export async function runStage(stage: Stage, state: PlanState, answers: Answers, ctx: StageContext = {}): Promise<StageResult> {
@@ -72,38 +73,43 @@ export async function runStage(stage: Stage, state: PlanState, answers: Answers,
     }
     case 'photos': {
       const photos = { ...(state.photos ?? {}) };
+      const photoOptions = { ...(state.photoOptions ?? {}) };
       if (!ctx.admin || !ctx.planId) return { state: { ...state, photos }, next: 'checks' };
       // A few recipes at a time; stop early near the deadline and carry on in the next call.
       const todo = state.recipes!.filter((r) => !(r.name in photos));
       for (let i = 0; i < todo.length; i += PHOTO_CONCURRENCY) {
         if (ctx.deadline && Date.now() > ctx.deadline - 90_000) break;
         const batch = todo.slice(i, i + PHOTO_CONCURRENCY);
-        // No match (or the search errored) → Gamma finds a stock photo for it instead.
+        // No photo passed (or the search errored) → the coach picks one on the review screen.
         const found = await Promise.all(batch.map((r) => findPhoto(ctx.admin!, ctx.planId!, r, state.intake!.rules, usage).catch((err) => {
           console.error('meal plan photo failed', { planId: ctx.planId, recipe: r.name, message: err instanceof Error ? err.message : String(err) });
-          return null;
+          return { photo: null, options: [] };
         })));
-        batch.forEach((r, n) => { photos[r.name] = found[n]; });
+        batch.forEach((r, n) => { photos[r.name] = found[n].photo; photoOptions[r.name] = found[n].options; });
       }
       const done = state.recipes!.every((r) => r.name in photos);
-      return { state: { ...state, photos, usage }, next: done ? 'checks' : 'photos' };
+      return { state: { ...state, photos, photoOptions, usage }, next: done ? 'checks' : 'photos' };
     }
     case 'checks': {
-      const intake = state.intake!;
-      const photos = new Map<string, string | null>(state.recipes!.map((r) => [r.name, state.photos?.[r.name]?.url ?? null]));
-      const input = { fullName: intake.fullName, firstName: intake.firstName, targets: state.targets!, rules: intake.rules, recipes: state.recipes! };
-      const issues = validatePlan({ ...input, photos: state.photos ? photos : undefined });
-      const gamma = buildGammaPrompt({ ...input, photos });
-      for (const m of checkGammaPrompt(gamma.prompt, { ...input, photos })) issues.push({ level: 'blocker', message: m });
-      const libraryHtml = buildLibraryHtml({
-        fullName: intake.fullName, location: ibfLocation(answers), createdAt: new Date(),
-        targets: state.targets!, exclusionNote: intake.rules.exclusionNote, recipes: state.recipes!, photos: state.photos, issues,
-      });
-      return { state, next: 'done', outcome: { issues, gamma, libraryHtml } };
+      const { issues, libraryHtml } = checkPlan(state, ibfLocation(answers));
+      return { state, next: 'done', outcome: { issues, libraryHtml } };
     }
     default:
       throw new Error(`Nothing to run at stage "${stage}"`);
   }
+}
+
+/** Validates a finished plan (again after the coach swaps a photo or recipe). */
+export function checkPlan(state: PlanState, location: string | null): { issues: Issue[]; libraryHtml: string } {
+  const intake = state.intake!;
+  const photos = new Map<string, string | null>(state.recipes!.map((r) => [r.name, state.photos?.[r.name]?.url ?? null]));
+  const input = { fullName: intake.fullName, firstName: intake.firstName, targets: state.targets!, rules: intake.rules, recipes: state.recipes! };
+  const issues = validatePlan({ ...input, photos: state.photos ? photos : undefined });
+  const libraryHtml = buildLibraryHtml({
+    fullName: intake.fullName, location, createdAt: new Date(),
+    targets: state.targets!, exclusionNote: intake.rules.exclusionNote, recipes: state.recipes!, photos: state.photos, issues,
+  });
+  return { issues, libraryHtml };
 }
 
 /** Starts a new build (a new version) for a meal-plan request. */
@@ -145,7 +151,7 @@ export async function advancePlan(admin: Admin, planId: string, opts: { deadline
       attempts: 0,
       last_error: null,
       locked_until: null,
-      ...(finished ? { issues: finished.issues as never, gamma_title: finished.gamma.title, gamma_prompt: finished.gamma.prompt, library_html: finished.libraryHtml } : {}),
+      ...(finished ? { issues: finished.issues as never, library_html: finished.libraryHtml } : {}),
     }).eq('id', planId);
     return { status, stage: result.next };
   } catch (err) {

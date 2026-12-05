@@ -8,11 +8,13 @@ import AssessmentAnswers from '@/components/coach/AssessmentAnswers';
 import MealPlanStatusPicker from '@/components/coach/MealPlanStatusPicker';
 import { InboxTabs } from '@/components/coach/FormInboxes';
 import { ibfLocation } from '@/lib/mealPlan/questions';
+import { Suspense } from 'react';
+import MealPlanDraftsPanel from '@/components/coach/MealPlanDraftsPanel';
 
 // Automated plan state, shown next to the request's own status.
 const AUTO_PLAN_BADGE: Record<string, { label: string; className: string }> = {
   building: { label: 'Plan building', className: 'border-border text-neutral-500' },
-  ready: { label: 'Plan → Gamma', className: 'border-border text-neutral-500' },
+  ready: { label: 'Plan needs your tick', className: 'bg-status-warn-bg text-status-warn-text border-status-warn/30' },
   generating: { label: 'Plan → Gamma', className: 'border-border text-neutral-500' },
   generated: { label: 'Plan in Gamma', className: 'bg-status-good-bg text-status-good-text border-status-good/30' },
   needs_review: { label: 'Plan needs you', className: 'bg-status-warn-bg text-status-warn-text border-status-warn/30' },
@@ -56,9 +58,10 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
     // email, same as assessments) link straight to their client page.
     supabase.from('profiles').select('id, email').eq('role', 'client'),
     // Automated plans (src/lib/mealPlan) — the latest version per request.
-    supabase.from('meal_plans').select('request_id, status, gamma_url, version').order('version', { ascending: false }),
+    supabase.from('meal_plans').select('id, request_id, status, gamma_url, version, approved_at, drafted_at').order('version', { ascending: false }),
   ]);
-  const planByRequest = new Map<string, { status: string; gamma_url: string | null }>();
+  type Plan = { id: string; status: string; gamma_url: string | null; approved_at: string | null; drafted_at: string | null };
+  const planByRequest = new Map<string, Plan>();
   for (const p of plans || []) if (!planByRequest.has(p.request_id)) planByRequest.set(p.request_id, p);
   const clientIdByEmail = new Map((clients || []).map((c) => [c.email.toLowerCase(), c.id]));
 
@@ -75,10 +78,12 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
   }
   // In the order people were added — newest at the top, so the numbers count down.
   const list = [...people.values()].sort((a, b) => b.number - a.number);
-  // Sent = the coach marked it "Plan sent"; made = a Gamma plan exists but it
-  // hasn't gone out yet.
+  // Sent = the coach marked it "Plan sent" (or sent the Gmail draft); made = a
+  // finished plan exists (in the app, or an older one in Gamma) but it hasn't
+  // gone out yet.
   const isSent = (forms: Row[]) => forms.some((f) => f.status === 'sent');
-  const isMade = (forms: Row[]) => forms.some((f) => planByRequest.get(f.id)?.gamma_url);
+  const madePlan = (p: Plan | undefined) => !!p && (!!p.gamma_url || p.status === 'ready' || p.status === 'needs_review');
+  const isMade = (forms: Row[]) => forms.some((f) => madePlan(planByRequest.get(f.id)));
   const sentCount = list.filter((p) => isSent(p.forms)).length;
   const toSend = list.filter((p) => !isSent(p.forms) && isMade(p.forms)).length;
   const notMade = list.filter((p) => !isSent(p.forms) && !isMade(p.forms)).length;
@@ -99,14 +104,16 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
         ].filter(Boolean).join(' · ')}
       </p>
 
+      {source === 'ironbodyfit' && <Suspense fallback={null}><MealPlanDraftsPanel /></Suspense>}
+
       {source === 'ironbodyfit' && !error && <NotSentYet people={list.filter((p) => !isSent(p.forms)).map(({ number, forms }) => {
-        const planForm = forms.find((f) => planByRequest.get(f.id)?.gamma_url);
+        const planForm = forms.find((f) => planByRequest.has(f.id));
         return {
           number,
           name: forms[0].full_name,
           location: ibfLocation(forms[0].answers as Answers),
           added: forms[forms.length - 1].created_at,
-          gammaUrl: planForm ? planByRequest.get(planForm.id)!.gamma_url : null,
+          plan: planForm ? planByRequest.get(planForm.id)! : null,
         };
       })} />}
 
@@ -140,7 +147,7 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
                     {sent
                       ? <span className="font-medium text-status-good-text">✓ Plan sent</span>
                       : made
-                        ? <span className="font-medium text-status-warn-text">Plan ready — not sent yet</span>
+                        ? <span className="font-medium text-status-warn-text">{plan?.drafted_at ? 'In a Gmail draft — not sent yet' : plan?.approved_at ? 'Ticked — goes in Tuesday’s draft' : plan?.gamma_url ? 'Plan ready — not sent yet' : 'Plan made — needs your tick'}</span>
                         : <span className="font-medium text-status-bad-text">Plan not made yet</span>}
                   </div>
                   <div className="text-2xs text-neutral-400 truncate">
@@ -158,6 +165,7 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
                   {r.email && <a href={`mailto:${r.email}`} className="text-brand-dark hover:underline">{r.email}</a>}
                   {r.phone && <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} className="text-brand-dark hover:underline">{r.phone}</a>}
                   {clientId && <Link href={`/coach/clients/${clientId}`} className="font-medium text-brand-dark hover:underline">Open their client page →</Link>}
+                  {plan && !plan.gamma_url && madePlan(plan) && <Link href={`/coach/meal-plans/review/${plan.id}`} className="font-medium text-brand-dark hover:underline">Review their meal plan →</Link>}
                   {plan?.gamma_url && <a href={plan.gamma_url} target="_blank" rel="noreferrer" className="font-medium text-brand-dark hover:underline">Open their meal plan in Gamma →</a>}
                   {planForm && <Link href={`/coach/meal-plans/test/${planForm.id}`} className="text-neutral-500 hover:underline">Plan details</Link>}
                 </div>
@@ -189,42 +197,53 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
 }
 
 // Everyone whose plan hasn't gone out yet, at the top of the IronBodyFit list.
-// "Sent" is the request's "Plan sent" status: set by hand in the app, or by the
-// hourly routine when it finds the person's PDF in an email the coach sent.
-function NotSentYet({ people }: {
-  people: { number: number; name: string; location: 'Sliema' | 'Mriehel' | null; added: string; gammaUrl: string | null }[];
-}) {
-  const ready = people.filter((p) => p.gammaUrl);
-  const notMade = people.filter((p) => !p.gammaUrl);
-  const Group = ({ title, rows, tone }: { title: string; rows: typeof people; tone: string }) => rows.length === 0 ? null : (
+// "Sent" is the request's "Plan sent" status: set by hand in the app, or
+// automatically once the coach sends the Tuesday Gmail draft (or, for older
+// Gamma plans, emails the PDF from Gmail).
+type NotSentPerson = { number: number; name: string; location: 'Sliema' | 'Mriehel' | null; added: string; plan: { id: string; status: string; gamma_url: string | null; approved_at: string | null; drafted_at: string | null } | null };
+
+function Group({ title, rows, tone, link }: { title: string; rows: NotSentPerson[]; tone: string; link: (p: NotSentPerson) => React.ReactNode }) {
+  if (rows.length === 0) return null;
+  return (
     <div>
       <div className={`text-2xs font-semibold uppercase tracking-wide mb-1.5 ${tone}`}>{title} ({rows.length})</div>
       <ul className="flex flex-col divide-y divide-border">
         {rows.map((p) => (
           <li key={p.number} className="flex items-center gap-3 py-1.5 text-sm">
             <span className="w-7 shrink-0 text-2xs tabular-nums text-neutral-400">#{p.number}</span>
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            <span className="min-w-0 flex-1 truncate">{p.name}{p.plan?.status === 'needs_review' && !p.plan.gamma_url && <span className="ml-2 text-3xs font-semibold text-status-bad-text">needs fixing</span>}</span>
             {p.location && <span className={`text-3xs font-medium uppercase tracking-wide rounded-full border px-2 py-0.5 shrink-0 ${LOCATION_BADGE[p.location]}`}>{p.location}</span>}
             <span className="text-2xs text-neutral-400 shrink-0 w-24 text-right">{fmtDate(p.added)}</span>
-            {p.gammaUrl
-              ? <a href={p.gammaUrl} target="_blank" rel="noreferrer" className="text-2xs font-medium text-brand-dark hover:underline shrink-0 w-12 text-right">Open →</a>
-              : <span className="w-12 shrink-0" />}
+            <span className="w-16 shrink-0 text-right">{link(p)}</span>
           </li>
         ))}
       </ul>
     </div>
   );
+}
+
+function NotSentYet({ people }: { people: NotSentPerson[] }) {
+  const made = (p: NotSentPerson) => !!p.plan && (p.plan.status === 'ready' || p.plan.status === 'needs_review') && !p.plan.gamma_url;
+  const drafted = people.filter((p) => made(p) && p.plan!.drafted_at);
+  const ticked = people.filter((p) => made(p) && p.plan!.approved_at && !p.plan!.drafted_at);
+  const toTick = people.filter((p) => made(p) && !p.plan!.approved_at);
+  const gamma = people.filter((p) => p.plan?.gamma_url);
+  const notMade = people.filter((p) => !made(p) && !p.plan?.gamma_url);
+  const review = (p: NotSentPerson) => <Link href={`/coach/meal-plans/review/${p.plan!.id}`} className="text-2xs font-medium text-brand-dark hover:underline">Review →</Link>;
   return (
     <section className="bg-surface border border-border rounded-xl px-4 py-4 mb-5">
       <h2 className="text-sm font-semibold">Not sent yet ({people.length})</h2>
       <p className="text-2xs text-neutral-400 mb-3">
-        Ticks off on its own within the hour once you email someone&apos;s PDF from your Gmail, or when you mark them &ldquo;Plan sent&rdquo; below.
+        Tick each plan once you&apos;ve looked it over. Every Tuesday the ticked plans go into one Gmail draft per gym (Sliema, Mriehel), ready for you to send.
       </p>
       {people.length === 0
         ? <p className="text-sm text-status-good-text">Everyone&apos;s plan has been sent ✓</p>
         : <div className="flex flex-col gap-4">
-            <Group title="Ready to send" rows={ready} tone="text-status-warn-text" />
-            <Group title="Not made yet" rows={notMade} tone="text-status-bad-text" />
+            <Group title="Needs your tick" rows={toTick} tone="text-status-warn-text" link={review} />
+            <Group title="Ticked — goes in Tuesday's draft" rows={ticked} tone="text-brand-dark" link={review} />
+            <Group title="In a Gmail draft — press send" rows={drafted} tone="text-status-good-text" link={review} />
+            <Group title="Made in Gamma (older plans)" rows={gamma} tone="text-neutral-500" link={(p) => <a href={p.plan!.gamma_url!} target="_blank" rel="noreferrer" className="text-2xs font-medium text-brand-dark hover:underline">Open →</a>} />
+            <Group title="Not made yet" rows={notMade} tone="text-status-bad-text" link={() => null} />
           </div>}
     </section>
   );

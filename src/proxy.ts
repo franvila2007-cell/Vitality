@@ -41,6 +41,7 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/challenge') || path.startsWith('/api/challenge') ||
     // Background worker for automated meal plans — takes no input, returns only counts.
     path.startsWith('/api/meal-plans/worker') ||
+    path.startsWith('/api/meal-plans/drafts') ||
     // Call-reminder worker: called by the database every 15 min; takes no input, returns counts only.
     path === '/api/booking/reminders' ||
     // Google Calendar sync worker: called by the database every 5 min; takes no input, returns counts only.

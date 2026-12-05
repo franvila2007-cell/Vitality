@@ -86,7 +86,18 @@ function builtAround(recipes: Recipe[]): string {
   return joinList([...words, 'vegetables']);
 }
 
-export function buildGammaPrompt(p: GammaPlanInput): { title: string; prompt: string } {
+const MEAL_LINE: Record<string, string> = {
+  breakfast: 'A satisfying morning meal',
+  lunch: 'A satisfying, hearty meal with protein, potatoes and vegetables',
+  dinner: 'A larger meal with protein, whole-food carbohydrates and fats',
+};
+
+/**
+ * Every client-specific sentence in the plan, worked out once. The PDF
+ * (planDocument.ts) and the Gamma instructions both use this, so the wording
+ * can't drift between them.
+ */
+export function planTexts(p: Omit<GammaPlanInput, 'photos'>) {
   const { targets: t, rules, recipes, firstName } = p;
   const n = t.meals.length;
   const nWord = NUM_WORD[n];
@@ -94,14 +105,6 @@ export function buildGammaPrompt(p: GammaPlanInput): { title: string; prompt: st
   const note = rules.exclusionNote ? ` ${rules.exclusionNote}` : '';
   const kcalOf = (slot: string) => t.meals.find((m) => m.slot === slot)?.kcal ?? 0;
   const bySlot = (slot: string) => recipes.filter((r) => r.slot === slot);
-  const photo = (r: Recipe) => p.photos.get(r.name) ?? null;
-  const avoid = [...rules.excludedTags, ...rules.excludedTerms].join(', ');
-
-  const MEAL_LINE: Record<string, string> = {
-    breakfast: 'A satisfying morning meal',
-    lunch: 'A satisfying, hearty meal with protein, potatoes and vegetables',
-    dinner: 'A larger meal with protein, whole-food carbohydrates and fats',
-  };
 
   const targetsIntro = t.deficitApplied
     ? `Your maintenance level is ${t.maintenanceKcal} calories. A daily target of ${t.targetKcal} calories creates a ${DEFICIT} calorie deficit for fat loss while supporting muscle with high protein. These macro targets total approximately ${t.targetKcal} calories.`
@@ -122,6 +125,28 @@ export function buildGammaPrompt(p: GammaPlanInput): { title: string; prompt: st
     ? 'Enjoy breakfast, lunch and dinner. Make each meal satisfying rather than relying on snacks. Breakfast is part of your daily structure; a small portion of chocolate can accompany a meal. It is Crucial to avoid snacking and focus on meals that keep you satisfied and full.'
     : 'Enjoy lunch and dinner. Make each meal satisfying rather than relying on snacks. A small portion of chocolate can accompany a meal. It is Crucial to avoid snacking and focus on meals that keep you satisfied and full.';
 
+  return {
+    n, nWord, note, kcalOf, bySlot, targetsIntro, foodPriorities, proteinBox, fatsBox, mealsCardTitle, mealsCardText,
+    welcome: `Welcome to your personalised nutrition plan ${firstName}! Created by Vitality in partnership with ${BRAND}, this plan is built specifically for you, based on your individual measurements, goals, food preferences, health considerations, and lifestyle`,
+    approach: `Structured calorie targets, high protein, whole foods, and ${nWord} satisfying meals.`,
+    caloriesStatLine: t.deficitApplied ? `Daily fat-loss target: ${DEFICIT} calories below maintenance.` : 'Your daily calorie target.',
+    fatStatLine: `${t.fat}g daily from foods such as ${joinList(keepFoods([['eggs', ['eggs']], ['meat', ['chicken_breast', 'beef_mince_5']], ['avocado', ['avocado']], ['olive oil', ['olive_oil']]], allowed))}.`,
+    mealLine: (slot: string) => MEAL_LINE[slot],
+    breakfastIntro: `Four breakfasts at around ${kcalOf('breakfast')} kcal each for ${firstName}. All ingredient quantities are raw grams, and nutrition values are estimates.${note}`,
+    /** The lunch intro, split around its bold part */
+    lunchIntro: [`Lovely nutrient-dense lunches for ${firstName}, built around ${builtAround(bySlot('lunch'))}. Each option provides `, `around ${kcalOf('lunch')} kcal`, `. All ingredient quantities are raw grams; rice is weighed dry, and nutrition values are estimates.${n === 2 ? note : ''}`] as const,
+    dinnerIntro: `Dinner options provide around ${kcalOf('dinner')} kcal. All quantities are raw grams; rice is weighed dry and fruit without peel or cores. Nutrition values are estimates.`,
+    notesIntro: `Build your ${nWord} meals around foods you enjoy, with plenty of protein,fruit and vegetables. Use these notes to keep everyday choices simple.`,
+    roadmapMeals: `Keep the ${nWord} meals steady.`,
+  };
+}
+
+export function buildGammaPrompt(p: GammaPlanInput): { title: string; prompt: string } {
+  const { targets: t, rules, firstName } = p;
+  const { n, nWord, note, kcalOf, bySlot, targetsIntro, foodPriorities, proteinBox, fatsBox, mealsCardTitle, mealsCardText, fatStatLine } = planTexts(p);
+  const photo = (r: Recipe) => p.photos.get(r.name) ?? null;
+  const avoid = [...rules.excludedTags, ...rules.excludedTerms].join(', ');
+
   const sections: string[] = [];
   sections.push(`## Card 1 — Cover (keep the layout, colours, logos and background image)
 Heading: exactly "${COVER_HEADING}", with the template's heading colours. Do not add the client's name or anything else to it.
@@ -137,7 +162,7 @@ Intro: "${targetsIntro}"
 Stat "${t.targetKcal}" — Daily Calories — "${t.deficitApplied ? `Daily fat-loss target: ${DEFICIT} calories below maintenance.` : 'Your daily calorie target.'}"
 Stat "${t.protein}g" — Protein — "${t.protein}g daily to support muscle and keep meals satisfying."
 Stat "${t.carbs}g" — Carbohydrates — "${t.carbs}g daily to fuel training and daily activity."
-Stat "${t.fat}g" — Fat — "${t.fat}g daily from foods such as ${joinList(keepFoods([['eggs', ['eggs']], ['meat', ['chicken_breast', 'beef_mince_5']], ['avocado', ['avocado']], ['olive oil', ['olive_oil']]], allowed))}."
+Stat "${t.fat}g" — Fat — "${fatStatLine}"
 "Suggested Daily Meal Structure" — exactly ${n} arrow steps, no clock times:
 ${t.meals.map((m) => `- ${m.label}: "~${m.kcal} calories · ${MEAL_LINE[m.slot]}"`).join('\n')}`);
 

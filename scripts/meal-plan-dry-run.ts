@@ -8,6 +8,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Answers } from '../src/lib/assessment/questions';
 import { runStage, type PlanState, type Stage, type StageResult } from '../src/lib/mealPlan/pipeline';
 import { recipeIngredientsLine } from '../src/lib/mealPlan/gammaContent';
+import { renderPlanHtml } from '../src/lib/mealPlan/planDocument';
 
 process.loadEnvFile('.env.local');
 
@@ -28,7 +29,7 @@ async function main() {
     state = result.state;
     stage = result.next;
   }
-  const plan = { intake: state.intake!, targets: state.targets!, recipes: state.recipes!, usage: state.usage ?? [], issues: result!.outcome!.issues, gamma: result!.outcome!.gamma };
+  const plan = { intake: state.intake!, targets: state.targets!, recipes: state.recipes!, usage: state.usage ?? [], issues: result!.outcome!.issues };
   mkdirSync(outDir, { recursive: true });
 
   const t = plan.targets;
@@ -57,7 +58,8 @@ async function main() {
     `Claude: ${plan.usage.map((u) => `${u.model} ${u.inputTokens} in / ${u.outputTokens} out`).join('; ')} · ${Math.round((Date.now() - started) / 1000)} s`,
   ];
   writeFileSync(join(outDir, 'plan.md'), lines.join('\n'));
-  writeFileSync(join(outDir, 'gamma-prompt.md'), plan.gamma.prompt);
+  // The plan as the client will see it (no photos in a dry run). Open plan.html in a browser.
+  writeFileSync(join(outDir, 'plan.html'), renderPlanHtml({ fullName: plan.intake.fullName, firstName: plan.intake.firstName, targets: plan.targets, rules: plan.intake.rules, recipes: plan.recipes, photos: new Map() }, 'https://vitality-one-zeta.vercel.app'));
   writeFileSync(join(outDir, 'plan.json'), JSON.stringify(plan, null, 2));
   console.log(lines.join('\n'));
 }

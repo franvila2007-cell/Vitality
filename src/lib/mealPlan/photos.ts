@@ -1,10 +1,15 @@
-// Stock photos for meal-plan recipes. For each recipe: search the stock
-// libraries (Pexels when a key is set, then Pixabay), have Claude look at
-// the candidates and pick one that genuinely shows the dish — or none — and
-// copy the chosen photo into Supabase Storage so the link in the Gamma never
-// expires. When no stock photo shows the exact dish, the Gamma instructions
-// ask Gamma to find a stock photo itself (gammaContent.ts). AI images are
-// never used.
+// Stock photos for meal-plan recipes. For each recipe:
+//   1. a photo the coach already approved for this exact dish is reused;
+//   2. otherwise search the stock libraries (Pexels when a key is set, then
+//      Pixabay), skipping photos the coach rejected for this dish or this
+//      protein + carb, and have Claude pick the best one;
+//   3. a second, strict look checks the picked photo really shows the dish's
+//      main protein and carb (egg toast must show eggs and bread — never a
+//      smoothie). A photo that fails is dropped and the next one is tried.
+// The chosen photo is copied into Supabase Storage so its link never
+// expires. When nothing passes, the recipe gets no photo and the plan can't
+// be approved until the coach picks one on the review screen, from the
+// alternatives saved here or an upload. AI images are never used.
 // Both libraries' licences allow free commercial use without attribution.
 // Server-only.
 import * as z from 'zod/v4';
@@ -20,15 +25,26 @@ type Admin = ReturnType<typeof createAdminClient>;
 export const PHOTO_BUCKET = 'meal-plan-photos';
 
 export type ChosenPhoto = {
-  /** Permanent copy in Supabase Storage — what goes into the Gamma */
+  /** Permanent copy in Supabase Storage — what goes into the plan */
   url: string;
-  source: 'pexels' | 'pixabay';
+  source: 'pexels' | 'pixabay' | 'upload' | 'library';
   sourceId: string;
   pageUrl: string;
   photographer: string | null;
 };
 
 type Candidate = { source: ChosenPhoto['source']; id: string; preview: string; full: string; pageUrl: string; photographer: string | null; description: string };
+
+/** A photo the coach can swap in on the review screen. */
+export type PhotoOption = Omit<Candidate, 'description'>;
+
+/** Same dish, whatever the meal: "Dinner — Garlic Prawns & Rice" → "garlic prawns rice". */
+export const dishKey = (name: string) =>
+  name.toLowerCase().replace(/^(breakfast|lunch|dinner)\s*[—–-]\s*/, '').replace(/\b(with|and|on|in|the|a)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+/** Same main protein + carb, e.g. "chicken_thigh|white_rice". */
+export const foodKey = (r: Pick<Recipe, 'mainProteinId' | 'mainCarbId'>) => `${r.mainProteinId}|${r.mainCarbId ?? ''}`;
+
+const MAX_OPTIONS = 12;
 
 const CANDIDATES_PER_SEARCH = 10;
 
@@ -114,22 +130,104 @@ async function storePhoto(admin: Admin, planId: string, r: Recipe, c: Candidate)
   return admin.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+const VerifySchema = z.object({
+  foods_visible: z.array(z.string()),
+  main_protein_visible: z.boolean(),
+  main_carb_visible: z.boolean(),
+  is_drink_or_dessert: z.boolean(),
+  shows_text_or_watermark: z.boolean(),
+  matches_recipe: z.boolean(),
+});
+
+const STRICT = `You are the final check on a stock photo for a recipe in a client's meal plan. Be strict: when in doubt, it does not match.
+
+List the foods you can actually see. Then say whether the recipe's main protein is clearly visible, whether its main carbohydrate is clearly visible (answer true if the recipe has none), whether the photo is a drink, smoothie, shake or dessert, and whether it has text, logos or watermarks.
+
+matches_recipe is true only if a client reading the recipe would agree this photo shows that dish: same main protein, same main carbohydrate, a similar cooked plate. A photo of raw ingredients, a different dish, or a drink for a solid meal never matches.`;
+
+/** The strict second look at one photo. True only when it clearly shows the dish. */
+export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[]): Promise<boolean> {
+  const img = await previewData(c);
+  if (!img) return false;
+  const name = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.name ?? id) : 'none');
+  const { data, usage: u } = await askClaude({
+    system: STRICT,
+    prompt: [
+      { type: 'image' as const, source: { type: 'base64' as const, ...img } },
+      { type: 'text' as const, text: `Recipe: ${r.name}\nMain protein: ${name(r.mainProteinId)}\nMain carbohydrate: ${name(r.mainCarbId)}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}` },
+    ],
+    schema: VerifySchema, effort: 'low', maxTokens: 2000,
+  });
+  usage.push(u);
+  return data.matches_recipe && data.main_protein_visible && data.main_carb_visible && !data.is_drink_or_dessert && !data.shows_text_or_watermark;
+}
+
+/** What the coach has said about photos for this dish before. */
+async function libraryFor(admin: Admin, r: Recipe) {
+  const { data } = await admin.from('meal_photo_library').select('dish_key, food_key, url, source, source_id, verdict, created_at')
+    .or(`dish_key.eq.${JSON.stringify(dishKey(r.name))},food_key.eq.${JSON.stringify(foodKey(r))}`)
+    .order('created_at', { ascending: false });
+  const rows = data ?? [];
+  const blocked = new Set(rows.filter((x) => x.verdict === 'rejected').map((x) => `${x.source}${x.source_id}`));
+  const approvedSameDish = rows.find((x) => x.verdict === 'approved' && x.dish_key === dishKey(r.name) && !blocked.has(`${x.source}${x.source_id}`));
+  const approvedSimilar = rows.filter((x) => x.verdict === 'approved' && x.dish_key !== dishKey(r.name) && !blocked.has(`${x.source}${x.source_id}`));
+  return { blocked, approvedSameDish, approvedSimilar };
+}
+
+export type PhotoSearch = { photo: ChosenPhoto | null; options: PhotoOption[] };
+
 /**
- * Finds, checks and stores a stock photo of this exact dish. Null when no
- * library has one — Gamma is then asked to find a stock photo itself.
+ * Finds, checks and stores a stock photo of this exact dish, and returns the
+ * other photos it looked at as alternatives for the review screen. photo is
+ * null when nothing passed the strict check.
  */
-export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: FoodRules, usage: ClaudeUsage[]): Promise<ChosenPhoto | null> {
-  const seen = new Set<string>();
+export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: FoodRules, usage: ClaudeUsage[]): Promise<PhotoSearch> {
+  const lib = await libraryFor(admin, r);
+  const options: PhotoOption[] = [];
+  const addOptions = (cs: Candidate[]) => {
+    for (const c of cs) if (options.length < MAX_OPTIONS && !options.some((o) => o.source === c.source && o.id === c.id)) options.push({ source: c.source, id: c.id, preview: c.preview, full: c.full, pageUrl: c.pageUrl, photographer: c.photographer });
+  };
+  // Photos the coach approved for dishes with the same protein + carb are good alternatives.
+  addOptions(lib.approvedSimilar.map((x) => ({ source: x.source as ChosenPhoto['source'], id: x.source_id, preview: x.url, full: x.url, pageUrl: x.url, photographer: null, description: '' })));
+  if (lib.approvedSameDish) {
+    const x = lib.approvedSameDish;
+    return { photo: { url: x.url, source: x.source as ChosenPhoto['source'], sourceId: x.source_id, pageUrl: x.url, photographer: null }, options };
+  }
+
+  const seen = new Set<string>(lib.blocked);
   for (const q of queriesFor(r)) {
     const found = [...(await searchPexels(q).catch(() => [])), ...(await searchPixabay(q))];
-    const candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, 8);
+    let candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, 8);
     candidates.forEach((c) => seen.add(`${c.source}${c.id}`));
-    if (!candidates.length) continue;
-    const pick = await pickPhoto(r, candidates, rules);
-    if (pick.usage) usage.push(pick.usage);
-    if (pick.index < 0) continue;
-    const c = pick.candidates[pick.index];
-    return { url: await storePhoto(admin, planId, r, c), source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer };
+    addOptions(candidates);
+    // Up to two picks per search: if the first fails the strict look, pick again without it.
+    for (let attempt = 0; attempt < 2 && candidates.length; attempt++) {
+      const pick = await pickPhoto(r, candidates, rules);
+      if (pick.usage) usage.push(pick.usage);
+      if (pick.index < 0) break;
+      const c = pick.candidates[pick.index];
+      if (await verifyPhoto(r, c, usage)) {
+        return { photo: { url: await storePhoto(admin, planId, r, c), source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer }, options };
+      }
+      candidates = pick.candidates.filter((x) => x !== c);
+    }
   }
-  return null;
+  return { photo: null, options };
+}
+
+/** Stores a photo the coach chose from the alternatives (or uploaded) and returns it. */
+export async function storeChosenOption(admin: Admin, planId: string, r: Recipe, o: PhotoOption): Promise<ChosenPhoto> {
+  // Uploads and library photos are already in our storage.
+  if (o.source === 'upload' || o.source === 'library' || o.full.includes(`/${PHOTO_BUCKET}/`)) {
+    return { url: o.full, source: o.source, sourceId: o.id, pageUrl: o.pageUrl, photographer: o.photographer };
+  }
+  const url = await storePhoto(admin, planId, r, { ...o, description: '' });
+  return { url, source: o.source, sourceId: o.id, pageUrl: o.pageUrl, photographer: o.photographer };
+}
+
+/** Records the coach's verdict on a photo, so the app reuses or avoids it next time. */
+export async function rememberPhoto(admin: Admin, r: Recipe, p: Pick<ChosenPhoto, 'url' | 'source' | 'sourceId'>, verdict: 'approved' | 'rejected'): Promise<void> {
+  await admin.from('meal_photo_library').upsert({
+    dish_key: dishKey(r.name), food_key: foodKey(r), recipe_name: r.name, url: p.url, source: p.source, source_id: p.sourceId, verdict,
+  }, { onConflict: 'dish_key,source,source_id' });
 }

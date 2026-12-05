@@ -318,14 +318,29 @@ export type Database = {
         Partial<ChallengeMemberGoalRow>
       >;
       meal_plan_requests: Table<
-        { id: string; submission_id: string; full_name: string; email: string; phone: string; answers: Json; status: MealPlanStatus; source: MealPlanSource; created_at: string },
-        { id?: string; submission_id: string; full_name: string; email: string; phone: string; answers: Json; status?: MealPlanStatus; source?: MealPlanSource; created_at?: string },
-        { id?: string; submission_id?: string; full_name?: string; email?: string; phone?: string; answers?: Json; status?: MealPlanStatus; source?: MealPlanSource; created_at?: string }
+        { id: string; submission_id: string; full_name: string; email: string; phone: string; answers: Json; status: MealPlanStatus; source: MealPlanSource; is_test: boolean; created_at: string },
+        { id?: string; submission_id: string; full_name: string; email: string; phone: string; answers: Json; status?: MealPlanStatus; source?: MealPlanSource; is_test?: boolean; created_at?: string },
+        { id?: string; submission_id?: string; full_name?: string; email?: string; phone?: string; answers?: Json; status?: MealPlanStatus; source?: MealPlanSource; is_test?: boolean; created_at?: string }
+      >;
+      meal_photo_library: Table<
+        { id: string; dish_key: string; food_key: string; recipe_name: string; url: string; source: string; source_id: string; verdict: 'approved' | 'rejected'; created_at: string },
+        { dish_key: string; food_key: string; recipe_name: string; url: string; source: string; source_id: string; verdict: 'approved' | 'rejected'; id?: string; created_at?: string },
+        { dish_key?: string; food_key?: string; recipe_name?: string; url?: string; source?: string; source_id?: string; verdict?: 'approved' | 'rejected'; created_at?: string }
+      >;
+      meal_plan_drafts: Table<
+        { id: string; partner: string; location: string; week_of: string; gmail_draft_id: string | null; plan_ids: string[]; status: 'drafted' | 'sent' | 'deleted' | 'failed'; error: string | null; created_at: string; updated_at: string },
+        { location: string; week_of: string; id?: string; partner?: string; gmail_draft_id?: string | null; plan_ids?: string[]; status?: 'drafted' | 'sent' | 'deleted' | 'failed'; error?: string | null; created_at?: string; updated_at?: string },
+        { location?: string; week_of?: string; partner?: string; gmail_draft_id?: string | null; plan_ids?: string[]; status?: 'drafted' | 'sent' | 'deleted' | 'failed'; error?: string | null; updated_at?: string }
+      >;
+      gmail_connection: Table<
+        { id: number; email: string; refresh_token: string; connected_at: string },
+        { email: string; refresh_token: string; id?: number; connected_at?: string },
+        { email?: string; refresh_token?: string; connected_at?: string }
       >;
       meal_plans: Table<
-        { id: string; request_id: string; version: number; status: GeneratedPlanStatus; stage: string; state: Json; issues: Json; gamma_title: string | null; gamma_prompt: string | null; gamma_id: string | null; gamma_url: string | null; attempts: number; last_error: string | null; locked_until: string | null; notified_at: string | null; library_html: string | null; library_doc_url: string | null; gamma_wait_alerted_at: string | null; gamma_credits_used: number | null; gamma_credits_left: number | null; created_at: string; updated_at: string },
-        { request_id: string; id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; created_at?: string; updated_at?: string },
-        { id?: string; request_id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; created_at?: string; updated_at?: string }
+        { id: string; request_id: string; version: number; status: GeneratedPlanStatus; stage: string; state: Json; issues: Json; gamma_title: string | null; gamma_prompt: string | null; gamma_id: string | null; gamma_url: string | null; attempts: number; last_error: string | null; locked_until: string | null; notified_at: string | null; library_html: string | null; library_doc_url: string | null; gamma_wait_alerted_at: string | null; gamma_credits_used: number | null; gamma_credits_left: number | null; approved_at: string | null; approved_by: string | null; pdf_path: string | null; drafted_at: string | null; draft_id: string | null; created_at: string; updated_at: string },
+        { request_id: string; id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; approved_at?: string | null; approved_by?: string | null; pdf_path?: string | null; drafted_at?: string | null; draft_id?: string | null; created_at?: string; updated_at?: string },
+        { id?: string; request_id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; approved_at?: string | null; approved_by?: string | null; pdf_path?: string | null; drafted_at?: string | null; draft_id?: string | null; created_at?: string; updated_at?: string }
       >;
     };
   };

@@ -111,7 +111,7 @@ export function validatePlan(plan: PlanForValidation): Issue[] {
 
   // ── Photos ─────────────────────────────────────────────────────────────
   if (plan.photos) {
-    for (const r of recipes) if (!plan.photos.get(r.name)) review(`"${r.name}": Gamma picked this photo (no stock match of ours) — check it shows the right dish and nothing they can't eat.`);
+    for (const r of recipes) if (!plan.photos.get(r.name)) blocker(`"${r.name}" has no photo yet — no stock photo passed the check. Pick one on the review screen.`);
   }
 
   return issues;
