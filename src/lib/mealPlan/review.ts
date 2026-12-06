@@ -6,7 +6,7 @@
 // Server-only.
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { Answers } from '@/lib/assessment/questions';
-import { checkPlan, hydrate, type PlanState } from './pipeline';
+import { checkPlan, hydrate, startPlan, type PlanState } from './pipeline';
 import { findPhoto, rememberPhoto, storeChosenOption, PHOTO_BUCKET, type PhotoOption } from './photos';
 import { repairRecipes } from './recipes';
 import { ibfLocation } from './questions';
@@ -197,4 +197,18 @@ export async function unapprovePlan(admin: Admin, planId: string): Promise<void>
   const { plan } = await loadPlan(admin, planId);
   if (plan.drafted_at) throw new ReviewError('This plan is already in a Gmail draft');
   await admin.from('meal_plans').update({ approved_at: null, approved_by: null }).eq('id', planId);
+}
+
+/**
+ * Throws this plan away and builds a brand-new one (a new version) from the
+ * same form, in the background. The old plan loses its tick so it can't go
+ * into a draft. Returns the new plan's id.
+ */
+export async function redoPlan(admin: Admin, planId: string): Promise<string> {
+  const { plan } = await loadPlan(admin, planId);
+  if (plan.drafted_at) throw new ReviewError('This plan is already in a Gmail draft');
+  const { data: newer } = await admin.from('meal_plans').select('id').eq('request_id', plan.request_id).gt('version', plan.version).limit(1).maybeSingle();
+  if (newer) throw new ReviewError('A newer version of this plan already exists — open it from the Meal plans page');
+  await admin.from('meal_plans').update({ approved_at: null, approved_by: null }).eq('id', planId);
+  return startPlan(admin, plan.request_id);
 }

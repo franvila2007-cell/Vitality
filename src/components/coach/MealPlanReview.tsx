@@ -101,6 +101,16 @@ export default function MealPlanReview(props: {
           <p className="text-sm text-neutral-700 mt-1">{props.summary}</p>
           {props.exclusions && <p className="text-2xs text-neutral-500 mt-0.5">{props.exclusions}</p>}
         </div>
+        {!props.draftedAt && (
+          <button
+            onClick={async () => {
+              if (!confirm(`Throw this plan away and make a completely new one for ${props.name}? It takes a few minutes; you'll get the usual email when it's ready.`)) return;
+              if (await act('redo', { action: 'redo' })) router.push('/coach/meal-plans');
+            }}
+            disabled={!!busy}
+            className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50"
+          >{busy === 'redo' ? 'Starting…' : '↻ Redo plan'}</button>
+        )}
         <a href={`/api/coach/meal-plans/plan/${props.planId}/pdf`} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50">Preview PDF ↗</a>
       </div>
 

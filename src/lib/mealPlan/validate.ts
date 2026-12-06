@@ -57,6 +57,7 @@ export function validatePlan(plan: PlanForValidation): Issue[] {
   }
 
   // ── Exclusions (re-checked from scratch) ───────────────────────────────
+  const FREE_FROM = /\b(lactose|dairy|nut|gluten|egg|milk)[- ]?free\b|\bplant[- ]based\b|\bvegan\b|\bnon[- ]dairy\b|\bsubstitute\b|\b(almond|oat|soy|soya|rice|cashew) (milk|yogh?urt|cheese)\b/i;
   const allowed = new Set(allowedIngredients(rules).map((i) => i.id));
   const excludedTags = new Set(rules.excludedTags);
   for (const r of recipes) {
@@ -67,6 +68,7 @@ export function validatePlan(plan: PlanForValidation): Issue[] {
       if (it.grams < ing.minG || it.grams > ing.maxG) review(`"${r.name}": ${it.grams} g of ${ing.name} is outside the usual ${ing.minG}–${ing.maxG} g.`);
     }
     const text = `${r.name}. ${r.method}`;
+    if (FREE_FROM.test(text)) blocker(`"${r.name}" uses a "free-from" substitute — excluded foods should simply be left out. Press "New recipe".`);
     for (const term of rules.excludedTerms) if (wordIn(text, term)) blocker(`"${r.name}" mentions "${term}", which the client asked to avoid.`);
     for (const style of rules.avoidDishStyles) {
       const key = style.toLowerCase().replace(/\b(traditional|food|foods|dishes|dish|cuisine|style)\b/g, '').trim();

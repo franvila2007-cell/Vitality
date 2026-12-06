@@ -64,6 +64,26 @@ export function tagsFromDietChoices(diet: string[]): IngredientTag[] {
   return [...tags];
 }
 
+/**
+ * Allergy/intolerance words → tags, deterministically, as a backstop to
+ * Claude's reading. A nut allergy leaves out every nut, peanuts and coconut.
+ */
+export function tagsFromRestrictionText(text: string): IngredientTag[] {
+  const t = text.toLowerCase();
+  const tags = new Set<IngredientTag>();
+  if (/\b(nut|nuts|peanut|peanuts|almond|almonds|walnut|walnuts|hazelnut|cashew|pistachio|pecan)\b/.test(t)) { tags.add('tree_nut'); tags.add('peanut'); }
+  if (/lactose|dairy|\bmilk\b|casein|whey/.test(t)) tags.add('dairy');
+  if (/gluten|coeliac|celiac|wheat/.test(t)) tags.add('gluten');
+  if (/shellfish|prawn|shrimp|crab|lobster/.test(t)) tags.add('shellfish');
+  if (/\begg/.test(t)) tags.add('egg');
+  if (/sesame/.test(t)) tags.add('sesame');
+  if (/\bsoy|soya/.test(t)) tags.add('soy');
+  return [...tags];
+}
+
+/** Coconut is left out too whenever nuts are. */
+const NUT_EXTRA_IDS = INGREDIENTS.filter((i) => i.id.startsWith('coconut')).map((i) => i.id);
+
 /** Applies the rules to the library. Pure — also used by the validator. */
 export function allowedIngredients(rules: Pick<FoodRules, 'excludedTags' | 'excludedIngredientIds' | 'excludedTerms'>): Ingredient[] {
   const tags = new Set(rules.excludedTags);
@@ -90,7 +110,7 @@ const RulesSchema = z.object({
 const SYSTEM = `You read a client's answers from a nutrition questionnaire and turn their food preferences into rules for a meal-plan generator. You only map what the client actually said onto the ingredient library and tags you are given — never invent restrictions they didn't state, and never drop one they did.
 
 Rules:
-- Allergies and intolerances: exclude every ingredient they could react to, via tags where one fits (e.g. "dairy" for lactose intolerance, "shellfish" for a prawn allergy, "tree_nut" for nut allergies) plus specific ingredient ids.
+- Allergies and intolerances: exclude every ingredient they could react to, via tags where one fits (e.g. "dairy" for lactose intolerance — all dairy, including butter and ghee; "shellfish" for a prawn allergy; both "tree_nut" and "peanut" for any nut allergy) plus specific ingredient ids. The food is simply left out: never plan "lactose-free", "dairy-free", "nut-free" or plant-based substitutes.
 - Dislikes / refusals: exclude the matching ingredient ids, and add simple lower-case words to excluded_terms so the dish names and methods avoid them too (e.g. "cheese", "mushroom"). If they dislike a cuisine or dish style (e.g. "Maltese food"), put it in avoid_dish_styles rather than excluding ingredients.
 - Preferences: preferred_ingredient_ids are library ingredients they say they enjoy or eat often. If they say they eat anything, leave it empty.
 - exclusion_note: one short, friendly sentence for the plan naming what was left out, e.g. "All your meals are dairy-free and contain no cheese, as requested." Empty string if nothing was excluded.
@@ -151,6 +171,14 @@ export async function readIntake(answers: Answers): Promise<Intake> {
       exclusionNote: data.exclusion_note.trim(),
       unclear: data.unclear,
     };
+  }
+
+  // Backstop: whatever the allergy/intolerance answers name is excluded even if Claude missed it.
+  const restrictionText = [freeText.allergies, freeText.intolerances].filter((x) => !none(x)).join(' ');
+  rules.excludedTags = [...new Set([...rules.excludedTags, ...tagsFromRestrictionText(restrictionText)])];
+  if (rules.excludedTags.includes('tree_nut') || rules.excludedTags.includes('peanut')) {
+    rules.excludedTags = [...new Set([...rules.excludedTags, 'tree_nut', 'peanut'] as IngredientTag[])];
+    rules.excludedIngredientIds = [...new Set([...rules.excludedIngredientIds, ...NUT_EXTRA_IDS])];
   }
 
   for (const u of rules.unclear) flags.push({ code: 'check_exclusions', message: `Check exclusions: ${u}` });

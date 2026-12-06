@@ -211,7 +211,7 @@ function Group({ title, rows, tone, link }: { title: string; rows: NotSentPerson
         {rows.map((p) => (
           <li key={p.number} className="flex items-center gap-3 py-1.5 text-sm">
             <span className="w-7 shrink-0 text-2xs tabular-nums text-neutral-400">#{p.number}</span>
-            <span className="min-w-0 flex-1 truncate">{p.name}{p.plan?.status === 'needs_review' && !p.plan.gamma_url && <span className="ml-2 text-3xs font-semibold text-status-bad-text">needs fixing</span>}</span>
+            <span className="min-w-0 flex-1 truncate">{p.name}{p.plan?.status === 'needs_review' && !p.plan.gamma_url && <span className="ml-2 text-3xs font-semibold text-status-bad-text">needs fixing</span>}{p.plan?.status === 'building' && <span className="ml-2 text-3xs font-semibold text-neutral-500">making the plan…</span>}</span>
             {p.location && <span className={`text-3xs font-medium uppercase tracking-wide rounded-full border px-2 py-0.5 shrink-0 ${LOCATION_BADGE[p.location]}`}>{p.location}</span>}
             <span className="text-2xs text-neutral-400 shrink-0 w-24 text-right">{fmtDate(p.added)}</span>
             <span className="w-16 shrink-0 text-right">{link(p)}</span>

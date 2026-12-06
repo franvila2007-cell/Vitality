@@ -1,15 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { approvePlan, choosePhoto, editRecipeText, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
+import { approvePlan, choosePhoto, editRecipeText, redoPlan, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
+import { kickWorker } from '@/lib/mealPlan/worker';
 
 export const runtime = 'nodejs';
 // Swapping a recipe writes a new one and finds its photo (a minute or two).
 export const maxDuration = 300;
 
 // Coach-only actions from the meal-plan review screen.
-// JSON body: { action: 'approve' | 'unapprove' | 'refind' | 'photo' | 'recipe' | 'text', recipe?, option?, name?, method? }
+// JSON body: { action: 'approve' | 'unapprove' | 'redo' | 'refind' | 'photo' | 'recipe' | 'text', recipe?, option?, name?, method? }
 // Multipart body (photo upload): recipe, file.
 export async function POST(req: Request, { params }: { params: Promise<{ planId: string }> }) {
   const { planId } = await params;
@@ -34,6 +35,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
     switch (body.action) {
       case 'approve': await approvePlan(admin, planId, user.id, appUrl); return NextResponse.json({ ok: true });
       case 'refind': return NextResponse.json({ ok: true, issues: await refindPhotos(admin, planId) });
+      case 'redo': {
+        const newPlanId = await redoPlan(admin, planId);
+        await kickWorker(appUrl);
+        return NextResponse.json({ ok: true, planId: newPlanId });
+      }
       case 'unapprove': await unapprovePlan(admin, planId); return NextResponse.json({ ok: true });
       case 'photo':
         if (!body.recipe || !body.option) break;
