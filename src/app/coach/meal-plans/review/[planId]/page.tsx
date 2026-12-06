@@ -53,7 +53,7 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
       fits: r.fit.ok,
       photo: state.photos?.[name]?.url ?? null,
       options: state.photoOptions?.[name] ?? [],
-      problems: issues.filter((i) => i.message.includes(`"${name}"`)).map((i) => i.message),
+      problems: issues.filter((i) => i.message.includes(`"${name}"`)),
     };
   });
 

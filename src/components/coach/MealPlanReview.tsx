@@ -15,7 +15,7 @@ export type ReviewRecipe = {
   fits: boolean;
   photo: string | null;
   options: PhotoOption[];
-  problems: string[];
+  problems: Issue[];
 };
 
 const LOCATION_BADGE: Record<string, string> = { Sliema: 'bg-[#e6f4fb] text-[#2a8fbf] border-[#2a8fbf]/20', Mriehel: 'bg-ibf-red-light text-ibf-red border-ibf-red/20' };
@@ -62,7 +62,8 @@ export default function MealPlanReview(props: {
   }
 
   const slots = [...new Set(props.recipes.map((r) => r.slot))];
-  const redCards = props.recipes.filter((r) => !r.photo || r.problems.length).length;
+  const redCards = props.recipes.filter((r) => !r.photo || r.problems.some((p) => p.level === 'blocker')).length;
+  const missingPhotos = props.recipes.filter((r) => !r.photo).length;
   const locked = !!props.draftedAt;
 
   return (
@@ -107,6 +108,13 @@ export default function MealPlanReview(props: {
         </ul>
       )}
 
+      {missingPhotos > 0 && !locked && (
+        <div className="mt-3 rounded-lg border border-border bg-surface px-3 py-2 flex flex-wrap items-center gap-3 text-sm">
+          <span className="flex-1 min-w-0">{missingPhotos} recipe{missingPhotos === 1 ? ' has' : 's have'} no photo yet. The app can look again and use the closest match.</span>
+          <button onClick={() => act('refind', { action: 'refind' })} disabled={!!busy} className="rounded-lg bg-brand text-white px-4 py-1.5 text-sm font-semibold disabled:opacity-50">{busy === 'refind' ? 'Looking… (up to 2 min)' : 'Find photos again'}</button>
+        </div>
+      )}
+
       {slots.map((slot) => (
         <section key={slot} className="mt-6">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500 mb-2">{slot}</h2>
@@ -130,19 +138,21 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
   const [panel, setPanel] = useState<'none' | 'photo' | 'edit'>('none');
   const [name, setName] = useState(r.name);
   const [method, setMethod] = useState(r.method);
-  const ok = !!r.photo && r.problems.length === 0;
+  const bad = !r.photo || r.problems.some((p) => p.level === 'blocker');
+  const ok = !bad && r.problems.length === 0;
+  const tone = bad ? 'bad' : ok ? 'good' : 'warn';
   const key = (what: string) => `${what}:${r.name}`;
   const working = busy?.endsWith(`:${r.name}`);
 
   return (
-    <div className={`rounded-xl border bg-surface overflow-hidden ${ok ? 'border-border' : 'border-status-bad/50'}`}>
+    <div className={`rounded-xl border bg-surface overflow-hidden ${tone === 'bad' ? 'border-status-bad/50' : tone === 'warn' ? 'border-status-warn/50' : 'border-border'}`}>
       <div className="flex gap-3 p-3">
         <div className="relative w-32 h-24 shrink-0 rounded-lg overflow-hidden bg-neutral-100">
           {r.photo
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={r.photo} alt={r.name} className="w-full h-full object-cover" />
             : <div className="w-full h-full grid place-items-center border-2 border-dashed border-status-bad/60 text-2xs font-semibold text-status-bad-text text-center px-2">No photo yet</div>}
-          <span className={`absolute top-1 left-1 w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold text-white ${ok ? 'bg-status-good' : 'bg-status-bad'}`}>{ok ? '✓' : '!'}</span>
+          <span className={`absolute top-1 left-1 w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold text-white ${tone === 'good' ? 'bg-status-good' : tone === 'warn' ? 'bg-status-warn' : 'bg-status-bad'}`}>{ok ? '✓' : '!'}</span>
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold leading-snug">{r.name}</div>
@@ -150,7 +160,7 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
           <p className="text-2xs text-neutral-500 mt-1 leading-relaxed">{r.ingredients}. {r.method}</p>
         </div>
       </div>
-      {r.problems.length > 0 && <ul className="px-3 pb-2">{r.problems.map((p) => <li key={p} className="text-2xs text-status-bad-text">✕ {p}</li>)}</ul>}
+      {r.problems.length > 0 && <ul className="px-3 pb-2">{r.problems.map((p) => <li key={p.message} className={`text-2xs ${p.level === 'blocker' ? 'text-status-bad-text' : 'text-status-warn-text'}`}>{p.level === 'blocker' ? '✕' : '!'} {p.message}</li>)}</ul>}
 
       {!locked && (
         <div className="flex border-t border-border text-2xs font-medium">

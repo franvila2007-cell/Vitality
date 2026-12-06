@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { renderPdf, ReviewError } from '@/lib/mealPlan/review';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // Coach-only: the plan's PDF exactly as the client will get it, made fresh.
 // ?download=1 saves it instead of opening it in the browser.

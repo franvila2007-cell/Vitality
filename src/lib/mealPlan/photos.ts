@@ -31,6 +31,8 @@ export type ChosenPhoto = {
   sourceId: string;
   pageUrl: string;
   photographer: string | null;
+  /** 'close' = the right kind of dish but not an exact match: used, and flagged for a glance. Absent = exact or the coach's choice. */
+  match?: 'close';
 };
 
 type Candidate = { source: ChosenPhoto['source']; id: string; preview: string; full: string; pageUrl: string; photographer: string | null; description: string };
@@ -83,7 +85,9 @@ const PickSchema = z.object({ best_index: z.number(), reason: z.string() });
 
 const EXACT = `You check stock photos for recipes in a client's meal plan. Pick the one photo that a client would agree shows this dish: the same main protein, the same main carbohydrate (or none), and a similar finished plate. Small differences in garnish or vegetables are fine.
 
-Reject a photo if it shows any food the client can't eat (it would mislead them), if it is mainly raw ingredients rather than the cooked dish, if it shows a different dish (e.g. a burger in a bun for a bunless patty, pasta for rice), or if it has text, logos or watermarks. If no photo qualifies, answer -1.`;
+If none is exact, pick the closest: the same kind of dish (a smoothie for a smoothie, an egg breakfast for an egg breakfast, a meat-and-grain plate for a meat-and-grain plate), ideally with the same main protein.
+
+Never pick a photo that shows food the client can't eat, has text, logos or watermarks, is mainly raw ingredients, or is a different kind of dish (a drink for a solid meal, a dessert for a savoury dish). If every photo is like that, answer -1.`;
 
 type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 
@@ -110,7 +114,7 @@ async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules): Promise
       { type: 'text' as const, text: `Photo ${i}:` },
       { type: 'image' as const, source: { type: 'base64' as const, ...img } },
     ]),
-    { type: 'text' as const, text: `Recipe: ${r.name}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}\nThe client can't eat: ${avoid}\n\nWhich photo (0–${candidates.length - 1}) shows this dish? Answer -1 if none do.` },
+    { type: 'text' as const, text: `Recipe: ${r.name}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}\nThe client can't eat: ${avoid}\n\nWhich photo (0–${candidates.length - 1}) shows this dish, or comes closest? Answer -1 only if none is usable.` },
   ];
   const { data, usage } = await askClaude({ system: EXACT, prompt: content, schema: PickSchema, effort: 'low', maxTokens: 4000 });
   const index = Number.isInteger(data.best_index) && data.best_index >= 0 && data.best_index < candidates.length ? data.best_index : -1;
@@ -134,32 +138,44 @@ const VerifySchema = z.object({
   foods_visible: z.array(z.string()),
   main_protein_visible: z.boolean(),
   main_carb_visible: z.boolean(),
-  is_drink_or_dessert: z.boolean(),
   shows_text_or_watermark: z.boolean(),
+  shows_food_client_cannot_eat: z.boolean(),
+  same_kind_of_dish: z.boolean(),
   matches_recipe: z.boolean(),
 });
 
-const STRICT = `You are the final check on a stock photo for a recipe in a client's meal plan. Be strict: when in doubt, it does not match.
+export type PhotoGrade = 'exact' | 'close' | 'wrong';
 
-List the foods you can actually see. Then say whether the recipe's main protein is clearly visible, whether its main carbohydrate is clearly visible (answer true if the recipe has none), whether the photo is a drink, smoothie, shake or dessert, and whether it has text, logos or watermarks.
+const STRICT = `You are the final check on a stock photo for a recipe in a client's meal plan.
 
-matches_recipe is true only if a client reading the recipe would agree this photo shows that dish: same main protein, same main carbohydrate, a similar cooked plate. A photo of raw ingredients, a different dish, or a drink for a solid meal never matches.`;
+List the foods you can actually see. Then answer:
+- main_protein_visible / main_carb_visible: is the recipe's main protein / carbohydrate clearly visible? (true if the recipe has none; for a smoothie or shake, true if the drink plausibly contains it)
+- shows_text_or_watermark: text, logos or watermarks on the photo
+- shows_food_client_cannot_eat: any visible food from the client's can't-eat list
+- same_kind_of_dish: would a client accept it as roughly this kind of meal? A smoothie for a smoothie, an egg breakfast for an egg breakfast, a meat-or-fish-and-grain plate for a meat-or-fish-and-grain recipe. False for a drink or dessert in place of a solid meal, a solid meal in place of a drink, raw ingredients, or an obviously different dish (egg toast vs a smoothie, a burger vs a rice bowl).
+- matches_recipe: true only if a client reading the recipe would say this IS the dish: same main protein, same main carbohydrate, similar finished plate. Be strict here.`;
 
-/** The strict second look at one photo. True only when it clearly shows the dish. */
-export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[]): Promise<boolean> {
+/**
+ * The second look at one photo: 'exact' when it clearly is the dish, 'close'
+ * when it's the right kind of dish (fine to use, flagged for a glance),
+ * 'wrong' when it must not be used.
+ */
+export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[], rules?: FoodRules): Promise<PhotoGrade> {
   const img = await previewData(c);
-  if (!img) return false;
+  if (!img) return 'wrong';
+  const avoid = rules ? [...rules.excludedTags, ...rules.excludedTerms].join(', ') || 'nothing' : 'nothing';
   const name = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.name ?? id) : 'none');
   const { data, usage: u } = await askClaude({
     system: STRICT,
     prompt: [
       { type: 'image' as const, source: { type: 'base64' as const, ...img } },
-      { type: 'text' as const, text: `Recipe: ${r.name}\nMain protein: ${name(r.mainProteinId)}\nMain carbohydrate: ${name(r.mainCarbId)}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}` },
+      { type: 'text' as const, text: `Recipe: ${r.name}\nMain protein: ${name(r.mainProteinId)}\nMain carbohydrate: ${name(r.mainCarbId)}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}\nThe client can't eat: ${avoid}` },
     ],
     schema: VerifySchema, effort: 'low', maxTokens: 2000,
   });
   usage.push(u);
-  return data.matches_recipe && data.main_protein_visible && data.main_carb_visible && !data.is_drink_or_dessert && !data.shows_text_or_watermark;
+  if (data.shows_text_or_watermark || data.shows_food_client_cannot_eat || !data.same_kind_of_dish) return 'wrong';
+  return data.matches_recipe && data.main_protein_visible && data.main_carb_visible ? 'exact' : 'close';
 }
 
 /** What the coach has said about photos for this dish before. */
@@ -178,8 +194,9 @@ export type PhotoSearch = { photo: ChosenPhoto | null; options: PhotoOption[] };
 
 /**
  * Finds, checks and stores a stock photo of this exact dish, and returns the
- * other photos it looked at as alternatives for the review screen. photo is
- * null when nothing passed the strict check.
+ * other photos it looked at as alternatives for the review screen. When no
+ * exact photo exists it falls back to the closest usable one (match: 'close');
+ * photo is null only when nothing usable was found at all.
  */
 export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: FoodRules, usage: ClaudeUsage[]): Promise<PhotoSearch> {
   const lib = await libraryFor(admin, r);
@@ -195,6 +212,7 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
   }
 
   const seen = new Set<string>(lib.blocked);
+  let close: Candidate | null = null;
   for (const q of queriesFor(r)) {
     const found = [...(await searchPexels(q).catch(() => [])), ...(await searchPixabay(q))];
     let candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, 8);
@@ -206,11 +224,22 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
       if (pick.usage) usage.push(pick.usage);
       if (pick.index < 0) break;
       const c = pick.candidates[pick.index];
-      if (await verifyPhoto(r, c, usage)) {
+      const grade = await verifyPhoto(r, c, usage, rules);
+      if (grade === 'exact') {
         return { photo: { url: await storePhoto(admin, planId, r, c), source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer }, options };
       }
+      if (grade === 'close') close ??= c;
       candidates = pick.candidates.filter((x) => x !== c);
     }
+  }
+  // No exact photo anywhere: use the closest one (flagged on the review screen),
+  // or one the coach approved for a dish with the same protein + carb.
+  if (close) {
+    return { photo: { url: await storePhoto(admin, planId, r, close), source: close.source, sourceId: close.id, pageUrl: close.pageUrl, photographer: close.photographer, match: 'close' }, options };
+  }
+  const similar = lib.approvedSimilar[0];
+  if (similar) {
+    return { photo: { url: similar.url, source: similar.source as ChosenPhoto['source'], sourceId: similar.source_id, pageUrl: similar.url, photographer: null, match: 'close' }, options };
   }
   return { photo: null, options };
 }

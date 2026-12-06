@@ -105,6 +105,29 @@ export async function swapRecipe(admin: Admin, planId: string, recipeName: strin
   return save(admin, planId, { ...state, recipes: next, photos, photoOptions, usage }, request.answers as Answers);
 }
 
+/** Looks again for every recipe that has no photo (closest match allowed). */
+export async function refindPhotos(admin: Admin, planId: string): Promise<Issue[]> {
+  const { request, state } = await loadPlan(admin, planId);
+  const intake = hydrate(state.intake!);
+  const todo = (state.recipes ?? []).filter((r) => !state.photos?.[r.name]);
+  const usage = [...(state.usage ?? [])];
+  const photos = { ...state.photos };
+  const photoOptions = { ...state.photoOptions };
+  for (let i = 0; i < todo.length; i += 3) {
+    const batch = todo.slice(i, i + 3);
+    const found = await Promise.all(batch.map((r) => findPhoto(admin, planId, r, intake.rules, usage).catch(() => null)));
+    batch.forEach((r, n) => {
+      const f = found[n];
+      if (!f) return;
+      photos[r.name] = f.photo;
+      // Keep the options already gathered and add any new ones.
+      const old = photoOptions[r.name] ?? [];
+      photoOptions[r.name] = [...old, ...f.options.filter((o) => !old.some((x) => x.source === o.source && x.id === o.id))].slice(0, 16);
+    });
+  }
+  return save(admin, planId, { ...state, photos, photoOptions, usage }, request.answers as Answers);
+}
+
 /** Fixes a recipe's name or method wording (amounts and macros stay as calculated). */
 export async function editRecipeText(admin: Admin, planId: string, recipeName: string, edit: { name?: string; method?: string }): Promise<Issue[]> {
   const { request, state } = await loadPlan(admin, planId);

@@ -17,6 +17,8 @@ export type PlanForValidation = {
   recipes: Recipe[];
   /** photo url per recipe name, when photos have been chosen */
   photos?: Map<string, string | null>;
+  /** recipes whose photo is only a close match */
+  closePhotos?: Set<string>;
 };
 
 /** Wheat, flour and grain products to keep occasional (couscous and rice are preferred carbs, so not listed). */
@@ -111,7 +113,10 @@ export function validatePlan(plan: PlanForValidation): Issue[] {
 
   // ── Photos ─────────────────────────────────────────────────────────────
   if (plan.photos) {
-    for (const r of recipes) if (!plan.photos.get(r.name)) blocker(`"${r.name}" has no photo yet — no stock photo passed the check. Pick one on the review screen.`);
+    for (const r of recipes) {
+      if (!plan.photos.get(r.name)) blocker(`"${r.name}" has no photo yet — no usable stock photo was found. Press "Find photos again" or pick one on the review screen.`);
+      else if (plan.closePhotos?.has(r.name)) review(`"${r.name}": no exact stock photo, so the closest one is used — glance at it.`);
+    }
   }
 
   return issues;

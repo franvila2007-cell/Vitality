@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { approvePlan, choosePhoto, editRecipeText, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
+import { approvePlan, choosePhoto, editRecipeText, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
 
 export const runtime = 'nodejs';
@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 // Coach-only actions from the meal-plan review screen.
-// JSON body: { action: 'approve' | 'unapprove' | 'photo' | 'recipe' | 'text', recipe?, option?, name?, method? }
+// JSON body: { action: 'approve' | 'unapprove' | 'refind' | 'photo' | 'recipe' | 'text', recipe?, option?, name?, method? }
 // Multipart body (photo upload): recipe, file.
 export async function POST(req: Request, { params }: { params: Promise<{ planId: string }> }) {
   const { planId } = await params;
@@ -33,6 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
     const body = (await req.json().catch(() => ({}))) as { action?: string; recipe?: string; option?: PhotoOption; name?: string; method?: string };
     switch (body.action) {
       case 'approve': await approvePlan(admin, planId, user.id, appUrl); return NextResponse.json({ ok: true });
+      case 'refind': return NextResponse.json({ ok: true, issues: await refindPhotos(admin, planId) });
       case 'unapprove': await unapprovePlan(admin, planId); return NextResponse.json({ ok: true });
       case 'photo':
         if (!body.recipe || !body.option) break;

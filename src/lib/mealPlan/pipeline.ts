@@ -104,7 +104,8 @@ export function checkPlan(state: PlanState, location: string | null): { issues: 
   const intake = state.intake!;
   const photos = new Map<string, string | null>(state.recipes!.map((r) => [r.name, state.photos?.[r.name]?.url ?? null]));
   const input = { fullName: intake.fullName, firstName: intake.firstName, targets: state.targets!, rules: intake.rules, recipes: state.recipes! };
-  const issues = validatePlan({ ...input, photos: state.photos ? photos : undefined });
+  const closePhotos = new Set(state.recipes!.filter((r) => state.photos?.[r.name]?.match === 'close').map((r) => r.name));
+  const issues = validatePlan({ ...input, photos: state.photos ? photos : undefined, closePhotos });
   const libraryHtml = buildLibraryHtml({
     fullName: intake.fullName, location, createdAt: new Date(),
     targets: state.targets!, exclusionNote: intake.rules.exclusionNote, recipes: state.recipes!, photos: state.photos, issues,
