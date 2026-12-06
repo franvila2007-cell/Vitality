@@ -58,8 +58,10 @@ export async function choosePhoto(admin: Admin, planId: string, recipeName: stri
   const r = recipeOf(state, recipeName);
   const old = state.photos?.[r.name];
   const chosen = await storeChosenOption(admin, planId, r, option);
-  if (old && old.url !== chosen.url) await rememberPhoto(admin, r, old, 'rejected');
-  await rememberPhoto(admin, r, chosen, 'approved');
+  await Promise.all([
+    old && old.url !== chosen.url ? rememberPhoto(admin, r, old, 'rejected') : null,
+    rememberPhoto(admin, r, chosen, 'approved'),
+  ]);
   state.photos = { ...state.photos, [r.name]: chosen };
   // The old photo stays available as an option in case the coach changes their mind.
   const opts = (state.photoOptions?.[r.name] ?? []).filter((o) => !(o.source === option.source && o.id === option.id));
@@ -67,18 +69,24 @@ export async function choosePhoto(admin: Admin, planId: string, recipeName: stri
   return save(admin, planId, state, request.answers as Answers);
 }
 
-/** Stores a photo the coach uploaded and uses it for the recipe. */
+/** Stores a photo the coach uploaded (shrunk to a web-sized JPEG) and uses it for the recipe. */
 export async function uploadPhoto(admin: Admin, planId: string, recipeName: string, file: File): Promise<Issue[]> {
-  if (!file.type.startsWith('image/')) throw new ReviewError('That file is not an image');
-  if (file.size > 8 * 1024 * 1024) throw new ReviewError('Photos must be under 8 MB');
-  const { state } = await loadPlan(admin, planId);
-  const r = recipeOf(state, recipeName);
+  if (!file.type.startsWith('image/') && file.type !== '') throw new ReviewError('That file is not an image');
+  if (file.size > 20 * 1024 * 1024) throw new ReviewError('Photos must be under 20 MB');
+  const { default: sharp } = await import('sharp');
+  let body: Buffer;
+  try {
+    // The browser already shrinks it; this keeps every stored photo small and upright either way.
+    body = await sharp(Buffer.from(await file.arrayBuffer())).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+  } catch {
+    throw new ReviewError("Couldn't read that photo — try a JPEG or PNG");
+  }
   const id = crypto.randomUUID();
-  const path = `${planId}/upload-${id}.${file.type.includes('png') ? 'png' : file.type.includes('webp') ? 'webp' : 'jpg'}`;
-  const { error } = await admin.storage.from(PHOTO_BUCKET).upload(path, await file.arrayBuffer(), { contentType: file.type });
+  const path = `${planId}/upload-${id}.jpg`;
+  const { error } = await admin.storage.from(PHOTO_BUCKET).upload(path, body, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw error;
   const url = admin.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-  return choosePhoto(admin, planId, r.name, { source: 'upload', id, preview: url, full: url, pageUrl: url, photographer: null });
+  return choosePhoto(admin, planId, recipeName, { source: 'upload', id, preview: url, full: url, pageUrl: url, photographer: null });
 }
 
 /** Replaces one recipe with a new one for the same meal (same calories), and finds its photo. */

@@ -18,6 +18,27 @@ export type ReviewRecipe = {
   problems: Issue[];
 };
 
+/**
+ * Phone photos are often 3–10 MB (and over the server's 4.5 MB upload limit).
+ * Shrinks to at most 1600 px as a JPEG (a few hundred KB) before sending.
+ * Falls back to the original if the browser can't read it (e.g. HEIC in Chrome).
+ */
+async function shrinkForUpload(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? blob : file;
+  } catch {
+    return file;
+  }
+}
+
 const LOCATION_BADGE: Record<string, string> = { Sliema: 'bg-[#e6f4fb] text-[#2a8fbf] border-[#2a8fbf]/20', Mriehel: 'bg-ibf-red-light text-ibf-red border-ibf-red/20' };
 
 // The coach's one-page check of a meal plan: every recipe with its photo and
@@ -138,6 +159,9 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
   const [panel, setPanel] = useState<'none' | 'photo' | 'edit'>('none');
   const [name, setName] = useState(r.name);
   const [method, setMethod] = useState(r.method);
+  // The uploaded photo, shown straight away while it saves (until the page has the stored one).
+  const [local, setLocal] = useState<{ src: string; over: string | null } | null>(null);
+  const shown = local && local.over === r.photo ? local.src : r.photo;
   const bad = !r.photo || r.problems.some((p) => p.level === 'blocker');
   const ok = !bad && r.problems.length === 0;
   const tone = bad ? 'bad' : ok ? 'good' : 'warn';
@@ -148,9 +172,9 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
     <div className={`rounded-xl border bg-surface overflow-hidden ${tone === 'bad' ? 'border-status-bad/50' : tone === 'warn' ? 'border-status-warn/50' : 'border-border'}`}>
       <div className="flex gap-3 p-3">
         <div className="relative w-32 h-24 shrink-0 rounded-lg overflow-hidden bg-neutral-100">
-          {r.photo
+          {shown
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={r.photo} alt={r.name} className="w-full h-full object-cover" />
+            ? <img src={shown} alt={r.name} className="w-full h-full object-cover" />
             : <div className="w-full h-full grid place-items-center border-2 border-dashed border-status-bad/60 text-2xs font-semibold text-status-bad-text text-center px-2">No photo yet</div>}
           <span className={`absolute top-1 left-1 w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold text-white ${tone === 'good' ? 'bg-status-good' : tone === 'warn' ? 'bg-status-warn' : 'bg-status-bad'}`}>{ok ? '✓' : '!'}</span>
         </div>
@@ -188,11 +212,15 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
           <label className="mt-3 flex items-center gap-2 text-2xs font-medium text-brand-dark cursor-pointer">
             <input type="file" accept="image/*" className="hidden" disabled={!!busy} onChange={async (e) => {
               const file = e.target.files?.[0];
+              e.target.value = '';
               if (!file) return;
+              setPanel('none');
+              const small = await shrinkForUpload(file);
+              setLocal({ src: URL.createObjectURL(small), over: r.photo });
               const fd = new FormData();
               fd.set('recipe', r.name);
-              fd.set('file', file);
-              if (await act(key('photo'), fd)) setPanel('none');
+              fd.set('file', small, 'photo.jpg');
+              if (!(await act(key('photo'), fd))) { setLocal(null); setPanel('photo'); }
             }} />
             ⬆ Upload your own photo
           </label>
@@ -211,7 +239,7 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
           </div>
         </div>
       )}
-      {working && busy !== key('recipe') && panel === 'none' && <p className="px-3 pb-2 text-2xs text-neutral-500">Working…</p>}
+      {working && busy !== key('recipe') && panel === 'none' && <p className="px-3 pb-2 text-2xs text-neutral-500">{busy === key('photo') ? 'Saving photo…' : 'Working…'}</p>}
     </div>
   );
 }

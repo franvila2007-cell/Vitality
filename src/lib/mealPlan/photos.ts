@@ -14,7 +14,7 @@
 // Server-only.
 import * as z from 'zod/v4';
 import type { createAdminClient } from '@/lib/supabase/admin';
-import { askClaude, type ClaudeUsage } from './claude';
+import { askClaude, PHOTO_MODEL, type ClaudeUsage } from './claude';
 import type { FoodRules } from './intake';
 import { recipeIngredientsLine } from './gammaContent';
 import type { Recipe } from './recipes';
@@ -116,7 +116,7 @@ async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules): Promise
     ]),
     { type: 'text' as const, text: `Recipe: ${r.name}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}\nThe client can't eat: ${avoid}\n\nWhich photo (0–${candidates.length - 1}) shows this dish, or comes closest? Answer -1 only if none is usable.` },
   ];
-  const { data, usage } = await askClaude({ system: EXACT, prompt: content, schema: PickSchema, effort: 'low', maxTokens: 4000 });
+  const { data, usage } = await askClaude({ model: PHOTO_MODEL, system: EXACT, prompt: content, schema: PickSchema, effort: 'low', maxTokens: 4000 });
   const index = Number.isInteger(data.best_index) && data.best_index >= 0 && data.best_index < candidates.length ? data.best_index : -1;
   return { index, usage, candidates };
 }
@@ -166,6 +166,7 @@ export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[],
   const avoid = rules ? [...rules.excludedTags, ...rules.excludedTerms].join(', ') || 'nothing' : 'nothing';
   const name = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.name ?? id) : 'none');
   const { data, usage: u } = await askClaude({
+    model: PHOTO_MODEL,
     system: STRICT,
     prompt: [
       { type: 'image' as const, source: { type: 'base64' as const, ...img } },

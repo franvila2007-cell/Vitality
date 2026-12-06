@@ -6,6 +6,8 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type * as z from 'zod/v4';
 
 export const MEAL_PLAN_MODEL = 'claude-opus-5-5';
+/** Picking and checking stock photos: many small calls, so the fast, low-cost model. */
+export const PHOTO_MODEL = 'claude-haiku-5-5';
 
 let client: Anthropic | null = null;
 function anthropic(): Anthropic {
@@ -28,16 +30,20 @@ export async function askClaude<T extends z.ZodType>(opts: {
   schema: T;
   effort?: 'low' | 'medium' | 'high';
   maxTokens?: number;
+  /** Defaults to MEAL_PLAN_MODEL. */
+  model?: string;
 }): Promise<{ data: z.infer<T>; usage: ClaudeUsage }> {
   const format = betaZodOutputFormat(opts.schema);
   // Streamed: the SDK refuses non-streaming requests whose max_tokens could
   // take longer than its 10-minute limit, which recipe writing can.
+  const model = opts.model ?? MEAL_PLAN_MODEL;
+  // Haiku has no server-side fallback (sending one is a 400).
+  const fallback = model === PHOTO_MODEL ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
   const stream = anthropic().beta.messages.stream(
     {
-      model: MEAL_PLAN_MODEL,
+      model,
       max_tokens: opts.maxTokens ?? 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...fallback,
       thinking: { type: 'adaptive' },
       output_config: { effort: opts.effort ?? 'medium', format: { type: 'json_schema', schema: format.schema } },
       system: opts.system,
