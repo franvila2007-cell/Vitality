@@ -213,7 +213,7 @@ function RecipeCard({ r, busy, locked, act }: { r: ReviewRecipe; busy: string | 
                   {r.options.map((o) => (
                     <button key={`${o.source}${o.id}`} disabled={!!busy} onClick={async () => { if (await act(key('photo'), { action: 'photo', recipe: r.name, option: o })) setPanel('none'); }} className="aspect-[4/3] rounded-md overflow-hidden ring-brand hover:ring-2 disabled:opacity-50">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={o.preview} alt="" className="w-full h-full object-cover" />
+                      <img src={o.source === 'pixabay' ? `/api/coach/meal-plans/photo/pixabay/${encodeURIComponent(o.id)}` : o.preview} loading="lazy" alt="" className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>

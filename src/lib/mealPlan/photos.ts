@@ -69,6 +69,22 @@ async function searchPixabay(query: string): Promise<Candidate[]> {
   return (body.hits ?? []).map((h) => ({ source: 'pixabay', id: String(h.id), preview: h.webformatURL, full: h.largeImageURL, pageUrl: h.pageURL, photographer: h.user ?? null, description: h.tags }));
 }
 
+/** Pixabay's image links stop working after 24 hours, so look them up again by id when needed (kept for 6 hours). */
+const pixabayCache = new Map<string, { at: number; preview: string; full: string }>();
+export async function freshPixabay(id: string): Promise<{ preview: string; full: string } | null> {
+  const hit = pixabayCache.get(id);
+  if (hit && Date.now() - hit.at < 6 * 3600_000) return hit;
+  const key = process.env.PIXABAY_API_KEY;
+  if (!key || !/^\d+$/.test(id)) return null;
+  const res = await fetch(`https://pixabay.com/api/?key=${encodeURIComponent(key)}&id=${id}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) return null;
+  const h = ((await res.json()) as { hits?: { webformatURL: string; largeImageURL: string }[] }).hits?.[0];
+  if (!h) return null;
+  const fresh = { at: Date.now(), preview: h.webformatURL, full: h.largeImageURL };
+  pixabayCache.set(id, fresh);
+  return fresh;
+}
+
 /**
  * Search terms from most to least specific: the model's description, the
  * dish name, then just the main protein and carbohydrate ("salmon rice"),
@@ -251,7 +267,8 @@ export async function storeChosenOption(admin: Admin, planId: string, r: Recipe,
   if (o.source === 'upload' || o.source === 'library' || o.full.includes(`/${PHOTO_BUCKET}/`)) {
     return { url: o.full, source: o.source, sourceId: o.id, pageUrl: o.pageUrl, photographer: o.photographer };
   }
-  const url = await storePhoto(admin, planId, r, { ...o, description: '' });
+  const full = o.source === 'pixabay' ? ((await freshPixabay(o.id))?.full ?? o.full) : o.full;
+  const url = await storePhoto(admin, planId, r, { ...o, full, description: '' });
   return { url, source: o.source, sourceId: o.id, pageUrl: o.pageUrl, photographer: o.photographer };
 }
 
