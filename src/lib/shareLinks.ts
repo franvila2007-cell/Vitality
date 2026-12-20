@@ -27,6 +27,19 @@ export const P2027_LINKS: ShareLink[] = [
   { id: 'p2027-drive', emoji: '📁', title: 'Drive folder', use: 'Programme files for members', url: 'https://drive.google.com/drive/folders/1YFyyD7ZW5abZsB7YW2h7_HToPclLW1lU' },
 ];
 
+// The free Vitality community: the check-in form and the WhatsApp group it leads into.
+export const COMMUNITY_LINKS: ShareLink[] = [
+  { id: 'community-checkin', emoji: '🌱', title: 'Community check-in', use: 'Free community, then joins the WhatsApp group', url: `${APP_URL}/community` },
+  { id: 'community-whatsapp', emoji: '💬', title: 'WhatsApp community', use: 'Direct group link', url: 'https://chat.whatsapp.com/FwthwK0uIIZ4nlniP4CL5q' },
+];
+
+// The agreements a normal 1-1 coaching client signs, one per package length.
+export const AGREEMENT_LINKS: ShareLink[] = [
+  { id: 'agreement-3m', emoji: '📝', title: '3 months 1-1 coaching', use: 'agreement', url: 'https://drive.google.com/file/d/1KvwMpQ8Ty8FXoyA3EtQWLKd9tuA5z5OR/view' },
+  { id: 'agreement-6m', emoji: '📝', title: '6 months 1-1 coaching', use: 'agreement', url: 'https://drive.google.com/file/d/1PxajKA7FRJP5qsh37wjp5skQi6RiFJUI/view' },
+  { id: 'agreement-12m', emoji: '📝', title: '12 months 1-1 coaching', use: 'agreement', url: 'https://drive.google.com/file/d/1wXEKms4os6ZN1cn3sdBwvNOAF-2kH79b/view' },
+];
+
 // Stripe payment links, for the "Payment links" section of /coach/links. Each is the checkout
 // page a client pays on: coaching either in monthly instalments or all upfront.
 export const PAYMENT_LINKS: ShareLink[] = [

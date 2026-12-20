@@ -68,6 +68,12 @@ export type CrmContactRow = {
   /** list order — IronBodyFit follows the coach's sheet; new contacts go last */
   list_position: number;
 };
+// Free community check-in (0049_community_checkins.sql): written only by the server; coach reads.
+export type CommunityCheckinRow = {
+  id: string; submission_id: string; created_at: string;
+  first_name: string; last_name: string; email: string;
+  scores: Record<string, number>; answers: { goal?: string; struggle?: string; message?: string };
+};
 export type CrmPaymentPlan = 'full' | 'monthly';
 export type CrmBrand = 'vitality' | 'ironbodyfit';
 export type CrmPackage = '3_months' | '6_months' | '12_months' | 'meal_plan' | '8_week_challenge';
@@ -335,6 +341,11 @@ export type Database = {
         ChallengeMemberGoalRow,
         Pick<ChallengeMemberGoalRow, 'email' | 'goal'> & Partial<ChallengeMemberGoalRow>,
         Partial<ChallengeMemberGoalRow>
+      >;
+      community_checkins: Table<
+        CommunityCheckinRow,
+        Omit<CommunityCheckinRow, 'id' | 'created_at'> & Partial<CommunityCheckinRow>,
+        Partial<CommunityCheckinRow>
       >;
       p2027_members: Table<
         P2027MemberRow,

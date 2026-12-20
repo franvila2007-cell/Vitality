@@ -38,6 +38,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/ironbodyfit-meal-plans') || path.startsWith('/api/meal-plan') ||
     path.startsWith('/vitality-meal-plan') || path.startsWith('/v-plan') || path.startsWith('/api/v-plan') ||
     path.startsWith('/join') || path.startsWith('/api/join') ||
+    // Free community check-in (public link) + its endpoint.
+    path.startsWith('/community') || path.startsWith('/api/community') ||
     path.startsWith('/challenge') || path.startsWith('/api/challenge') ||
     // Project 2027 onboarding, weekly check-in and terms (public links) + their endpoints.
     path.startsWith('/project-2027') || path.startsWith('/api/project-2027') ||

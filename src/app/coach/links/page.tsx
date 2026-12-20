@@ -1,5 +1,5 @@
 import ShareLinkRow from '@/components/coach/ShareLinkRow';
-import { P2027_LINKS, PAYMENT_LINKS, SHARE_LINKS } from '@/lib/shareLinks';
+import { AGREEMENT_LINKS, COMMUNITY_LINKS, P2027_LINKS, PAYMENT_LINKS, SHARE_LINKS } from '@/lib/shareLinks';
 
 // Coach-only (role guard lives in coach/layout.tsx). The list is in lib/shareLinks.ts.
 export const metadata = { title: 'Share links · Vitality' };
@@ -16,6 +16,18 @@ export default function LinksPage() {
       <p className="mb-3 text-xs text-neutral-400">Everything for the 12-week group programme in one place.</p>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
         {P2027_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
+      </ul>
+
+      <h2 className="mb-1 mt-8 text-base font-semibold">Vitality community</h2>
+      <p className="mb-3 text-xs text-neutral-400">The free community: the check-in sends people on to the WhatsApp group.</p>
+      <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
+        {COMMUNITY_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
+      </ul>
+
+      <h2 className="mb-1 mt-8 text-base font-semibold">1-1 coaching agreements</h2>
+      <p className="mb-3 text-xs text-neutral-400">The agreement a new 1-1 client signs, by package length.</p>
+      <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
+        {AGREEMENT_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
       </ul>
 
       <h2 className="mb-1 mt-8 text-base font-semibold">Payment links</h2>
