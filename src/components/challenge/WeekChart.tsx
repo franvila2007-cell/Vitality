@@ -11,12 +11,14 @@ const W = 300;
 const H = 120;
 const PAD = { l: 34, r: 12, t: 12, b: 22 };
 
-export default function WeekChart({ title, unit, points, fixed }: {
+export default function WeekChart({ title, unit, points, fixed, weeks = 8 }: {
   title: string;
   unit: string;
   points: { week: number; value: number }[];
   /** fixed y range (e.g. 1–10); otherwise fitted to the data with padding */
   fixed?: [number, number];
+  /** how many weeks the x axis spans (8 for the challenge, 12 for Project 2027) */
+  weeks?: number;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const values = points.map((p) => p.value);
@@ -26,13 +28,13 @@ export default function WeekChart({ title, unit, points, fixed }: {
     lo = Math.floor(lo - pad);
     hi = Math.ceil(hi + pad);
   }
-  const x = (week: number) => PAD.l + ((week - 1) / 7) * (W - PAD.l - PAD.r);
+  const x = (week: number) => PAD.l + ((week - 1) / (weeks - 1)) * (W - PAD.l - PAD.r);
   const y = (v: number) => PAD.t + (1 - (v - lo) / (hi - lo || 1)) * (H - PAD.t - PAD.b);
   const byWeek = new Map(points.map((p) => [p.week, p.value]));
 
   // Line segments only between consecutive weeks that both have a value.
   const segments: string[] = [];
-  for (let w = 1; w < 8; w++) {
+  for (let w = 1; w < weeks; w++) {
     const a = byWeek.get(w);
     const b = byWeek.get(w + 1);
     if (a !== undefined && b !== undefined) segments.push(`M${x(w)},${y(a)}L${x(w + 1)},${y(b)}`);
@@ -59,7 +61,7 @@ export default function WeekChart({ title, unit, points, fixed }: {
               <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" fontSize={9} fill="#9ca3af">{v}</text>
             </g>
           ))}
-          {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => (
+          {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
             <text key={w} x={x(w)} y={H - 6} textAnchor="middle" fontSize={9} fill={hover === w ? '#374151' : '#9ca3af'}>W{w}</text>
           ))}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="#d1d5db" strokeWidth={1} />}
@@ -67,8 +69,8 @@ export default function WeekChart({ title, unit, points, fixed }: {
           {points.map((p) => (
             <circle key={p.week} cx={x(p.week)} cy={y(p.value)} r={hover === p.week ? 5 : 4} fill="var(--brand)" stroke="white" strokeWidth={2} />
           ))}
-          {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => (
-            <rect key={w} x={x(w) - (W - PAD.l - PAD.r) / 14} y={0} width={(W - PAD.l - PAD.r) / 7} height={H} fill="transparent" onMouseEnter={() => setHover(w)} onClick={() => setHover(w)} />
+          {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
+            <rect key={w} x={x(w) - (W - PAD.l - PAD.r) / (2 * (weeks - 1))} y={0} width={(W - PAD.l - PAD.r) / (weeks - 1)} height={H} fill="transparent" onMouseEnter={() => setHover(w)} onClick={() => setHover(w)} />
           ))}
         </svg>
       )}

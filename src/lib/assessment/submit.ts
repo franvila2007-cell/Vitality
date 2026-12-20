@@ -12,7 +12,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function parseFormSubmission(
   req: Request,
   sections: Section[]
-): Promise<{ response: NextResponse } | { submissionId: string; clean: Answers }> {
+): Promise<{ response: NextResponse } | { submissionId: string; clean: Answers; body: Record<string, unknown> }> {
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return { response: NextResponse.json({ error: 'Submission too large.' }, { status: 413 }) };
 
@@ -41,5 +41,5 @@ export async function parseFormSubmission(
   if (firstErrorSection !== -1) {
     return { response: NextResponse.json({ error: 'Some answers need a quick look.', errors, section: firstErrorSection }, { status: 422 }) };
   }
-  return { submissionId: body.submissionId, clean };
+  return { submissionId: body.submissionId, clean, body: body as Record<string, unknown> };
 }

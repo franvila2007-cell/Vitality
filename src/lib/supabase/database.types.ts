@@ -32,6 +32,24 @@ export type CoachSettingsRow = {
 };
 export type CoachAvailabilityRow = { id: string; weekday: number; start_time: string; end_time: string };
 
+// Project 2027 group programme (0047_project_2027.sql): written only by the server (service role); coach reads/updates.
+export type P2027MemberRow = {
+  id: string; submission_id: string; created_at: string; status: 'active' | 'paused' | 'finished';
+  first_name: string; last_name: string; email: string; whatsapp: string; age: number; gender: string;
+  height_cm: number; weight_kg: number; waist_cm: number | null; photo_paths: string[];
+  main_goal: string; main_goal_other: string | null; agreed_goal: string; why_it_matters: string;
+  job: string; work_hours: string; training_days: string; training_type: string | null; avg_steps: number | null; sleep_hours: number; stress: number;
+  meals_per_day: string; foods_love: string | null; foods_avoid: string | null; dietary_choices: string[]; cooking_ability: string; eating_out_per_week: string; alcohol_per_week: string;
+  health_notes: string; restrictive_eating: 'yes' | 'no' | 'discuss'; appetite_medication: boolean;
+  terms_agreed_at: string; health_consent_at: string; calls_attended: number;
+};
+export type P2027CheckinRow = {
+  id: string; submission_id: string; created_at: string; member_id: string; week_number: number;
+  weight_kg: number; waist_cm: number | null; avg_steps: number; sessions_completed: number; days_food_logged: number;
+  sleep_quality: number; energy: number; hunger: number; stress: number;
+  biggest_win: string; biggest_struggle: string; need_from_francesco: string | null; photo_paths: string[];
+};
+
 export type CrmStage = 'lead' | 'contacted' | 'consult' | 'proposal' | 'won' | 'lost' | 'past';
 export type CrmActivityKind = 'note' | 'call' | 'message' | 'meeting' | 'email' | 'stage' | 'form' | 'system';
 export type CrmContactRow = {
@@ -316,6 +334,16 @@ export type Database = {
         ChallengeMemberGoalRow,
         Pick<ChallengeMemberGoalRow, 'email' | 'goal'> & Partial<ChallengeMemberGoalRow>,
         Partial<ChallengeMemberGoalRow>
+      >;
+      p2027_members: Table<
+        P2027MemberRow,
+        Omit<P2027MemberRow, 'id' | 'created_at' | 'status' | 'calls_attended' | 'photo_paths'> & Partial<P2027MemberRow>,
+        Partial<P2027MemberRow>
+      >;
+      p2027_checkins: Table<
+        P2027CheckinRow,
+        Omit<P2027CheckinRow, 'id' | 'created_at' | 'photo_paths'> & Partial<P2027CheckinRow>,
+        Partial<P2027CheckinRow>
       >;
       meal_plan_requests: Table<
         { id: string; submission_id: string; full_name: string; email: string; phone: string; answers: Json; status: MealPlanStatus; source: MealPlanSource; is_test: boolean; created_at: string },

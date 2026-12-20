@@ -39,6 +39,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/vitality-meal-plan') || path.startsWith('/v-plan') || path.startsWith('/api/v-plan') ||
     path.startsWith('/join') || path.startsWith('/api/join') ||
     path.startsWith('/challenge') || path.startsWith('/api/challenge') ||
+    // Project 2027 onboarding, weekly check-in and terms (public links) + their endpoints.
+    path.startsWith('/project-2027') || path.startsWith('/api/project-2027') ||
     // Background worker for automated meal plans — takes no input, returns only counts.
     path.startsWith('/api/meal-plans/worker') ||
     path.startsWith('/api/meal-plans/drafts') ||

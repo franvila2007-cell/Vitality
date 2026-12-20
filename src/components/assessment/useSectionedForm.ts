@@ -34,10 +34,14 @@ function loadSaved(storageKey: string, total: number): Saved & { resumed: boolea
 
 // Must run client-only (the forms are loaded with ssr: false) so saved
 // progress can be read straight from localStorage on first render.
-export function useSectionedForm({ sections, storageKey, endpoint }: {
+export function useSectionedForm({ sections, storageKey, endpoint, needsConfirm = true, prepare }: {
   sections: Section[];
   storageKey: string;
   endpoint: string;
+  /** false: the form has its own consent boxes, so there's no separate "I confirm" tick */
+  needsConfirm?: boolean;
+  /** runs just before the POST (e.g. photo uploads); its result is merged into the request body; throw to stop with a message */
+  prepare?: (submissionId: string) => Promise<Record<string, unknown>>;
 }) {
   const total = sections.length;
   const [initial] = useState(() => loadSaved(storageKey, total));
@@ -122,17 +126,22 @@ export function useSectionedForm({ sections, storageKey, endpoint }: {
       scrollToFirstError(errs);
       return;
     }
-    if (!confirmed) {
+    if (needsConfirm && !confirmed) {
       setSubmitError('Please tick the confirmation box above to continue.');
       return;
     }
     setSubmitting(true);
     setSubmitError(null);
     try {
+      let extra: Record<string, unknown> = {};
+      if (prepare) {
+        try { extra = await prepare(submissionId); }
+        catch (e) { setSubmitError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'); return; }
+      }
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ submissionId, answers, confirmed, company: honeypot.current?.value || '' }),
+        body: JSON.stringify({ ...extra, submissionId, answers, confirmed: needsConfirm ? confirmed : true, company: honeypot.current?.value || '' }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
