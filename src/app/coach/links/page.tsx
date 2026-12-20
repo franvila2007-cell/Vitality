@@ -1,5 +1,5 @@
 import ShareLinkRow from '@/components/coach/ShareLinkRow';
-import { PAYMENT_LINKS, SHARE_LINKS } from '@/lib/shareLinks';
+import { P2027_LINKS, PAYMENT_LINKS, SHARE_LINKS } from '@/lib/shareLinks';
 
 // Coach-only (role guard lives in coach/layout.tsx). The list is in lib/shareLinks.ts.
 export const metadata = { title: 'Share links · Vitality' };
@@ -10,6 +10,12 @@ export default function LinksPage() {
       <h1 className="mb-4 text-h1 font-semibold">Share links</h1>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
         {SHARE_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
+      </ul>
+
+      <h2 className="mb-1 mt-8 text-base font-semibold">Project 2027</h2>
+      <p className="mb-3 text-xs text-neutral-400">Everything for the 12-week group programme in one place.</p>
+      <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
+        {P2027_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
       </ul>
 
       <h2 className="mb-1 mt-8 text-base font-semibold">Payment links</h2>

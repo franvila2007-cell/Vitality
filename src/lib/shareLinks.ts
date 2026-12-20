@@ -14,9 +14,17 @@ export const SHARE_LINKS: ShareLink[] = [
   { id: 'assessment', emoji: '📋', title: 'Onboarding assessment', use: 'New 1-1 clients', url: `${APP_URL}/assessment` },
   { id: 'vitality-meal-plan', emoji: '🥗', title: 'Vitality meal plan', use: 'Vitality meal plans', url: `${APP_URL}/vitality-meal-plan` },
   { id: 'ibf-meal-plan', emoji: '🛡️', title: 'IronBodyFit meal plan', use: 'IronBodyFit members', url: `${APP_URL}/ironbodyfit-meal-plans` },
-  { id: 'p2027-onboarding', emoji: '🚀', title: 'Project 2027 onboarding', use: 'Project 2027 members, after paying', url: `${APP_URL}/project-2027/onboarding` },
-  { id: 'p2027-checkin', emoji: '✅', title: 'Project 2027 weekly check-in', use: 'Project 2027 members, every Sunday', url: `${APP_URL}/project-2027/check-in` },
   { id: 'app', emoji: '📱', title: 'App login', use: 'Client sign-in', url: `${APP_URL}/login` },
+];
+
+// Everything for Project 2027 (the 12-week group programme), for its own section on /coach/links.
+export const P2027_LINKS: ShareLink[] = [
+  { id: 'p2027-goal-call', emoji: '📞', title: 'Free goal call', use: 'Book a call before joining', url: 'https://calendly.com/franvila2007/project-2027-free-goal-call' },
+  { id: 'p2027-agreement', emoji: '📝', title: 'Agreement', use: 'Sent to members to agree', url: 'https://drive.google.com/file/d/1F6n6ssB47ycBHsS8-6656-KSiUWotOvn/view' },
+  { id: 'p2027-onboarding', emoji: '🚀', title: 'Onboarding form', use: 'Members, right after paying', url: `${APP_URL}/project-2027/onboarding` },
+  { id: 'p2027-checkin', emoji: '✅', title: 'Weekly check-in', use: 'Members, every Sunday', url: `${APP_URL}/project-2027/check-in` },
+  { id: 'p2027-terms', emoji: '🛡️', title: 'Terms and guarantee', use: 'Anyone who asks', url: `${APP_URL}/project-2027/terms` },
+  { id: 'p2027-drive', emoji: '📁', title: 'Drive folder', use: 'Programme files for members', url: 'https://drive.google.com/drive/folders/1YFyyD7ZW5abZsB7YW2h7_HToPclLW1lU' },
 ];
 
 // Stripe payment links, for the "Payment links" section of /coach/links. Each is the checkout
