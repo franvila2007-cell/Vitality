@@ -61,3 +61,27 @@ export function CallsAttended({ id, value, held }: { id: string; value: number; 
     </label>
   );
 }
+
+// Sends the member their Vitality app link again (and makes the account if it's missing).
+export function AppInviteButton({ id, hasAccount }: { id: string; hasAccount: boolean }) {
+  const router = useRouter();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [message, setMessage] = useState('');
+  async function send() {
+    setState('sending');
+    const res = await fetch(`/api/coach/project-2027/${id}/app-invite`, { method: 'POST' }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (res?.ok) { setState('sent'); router.refresh(); return; }
+    setMessage(data.note || 'Something went wrong. Try again.');
+    setState('error');
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" onClick={send} disabled={state === 'sending'} className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-brand-dark hover:bg-brand-light disabled:opacity-50">
+        {state === 'sending' ? 'Sending…' : hasAccount ? 'Email the app link again' : 'Create account and email the app link'}
+      </button>
+      {state === 'sent' && <span className="text-2xs text-brand-dark">Sent</span>}
+      {state === 'error' && <span className="text-2xs text-status-bad-text">{message}</span>}
+    </span>
+  );
+}

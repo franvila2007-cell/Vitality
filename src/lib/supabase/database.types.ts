@@ -42,6 +42,7 @@ export type P2027MemberRow = {
   meals_per_day: string; foods_love: string | null; foods_avoid: string | null; dietary_choices: string[]; cooking_ability: string; eating_out_per_week: string; alcohol_per_week: string;
   health_notes: string; restrictive_eating: 'yes' | 'no' | 'discuss'; appetite_medication: boolean;
   terms_agreed_at: string; health_consent_at: string; calls_attended: number;
+  client_id: string | null; app_invite_sent_at: string | null; app_invite_note: string | null;
 };
 export type P2027CheckinRow = {
   id: string; submission_id: string; created_at: string; member_id: string; week_number: number;
@@ -337,7 +338,7 @@ export type Database = {
       >;
       p2027_members: Table<
         P2027MemberRow,
-        Omit<P2027MemberRow, 'id' | 'created_at' | 'status' | 'calls_attended' | 'photo_paths'> & Partial<P2027MemberRow>,
+        Omit<P2027MemberRow, 'id' | 'created_at' | 'status' | 'calls_attended' | 'photo_paths' | 'client_id' | 'app_invite_sent_at' | 'app_invite_note'> & Partial<P2027MemberRow>,
         Partial<P2027MemberRow>
       >;
       p2027_checkins: Table<

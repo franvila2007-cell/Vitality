@@ -2,16 +2,7 @@ import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { markContactWon } from '@/lib/crm/ingest';
-
-const DEFAULT_HABITS = [
-  { key: 'sunlight', label: 'Get 10+ minutes of sunlight', tag: 'Morning' },
-  { key: 'caffeine', label: 'No caffeine after 2pm', tag: 'Sleep' },
-  { key: 'protein', label: 'Hit your protein target', tag: 'Nutrition' },
-  { key: 'treadmill', label: '10k steps / treadmill walk', tag: 'Movement' },
-  { key: 'noSnacking', label: 'No mindless snacking', tag: 'Nutrition' },
-  { key: 'seedOils', label: 'Avoid seed oils', tag: 'Nutrition' },
-  { key: 'eatBeforeBed', label: 'Stop eating 2-3 hours before bed', tag: 'Sleep' },
-];
+import { DEFAULT_HABITS } from '@/lib/coach/defaultHabits';
 
 // Coach-only: invites a new client account and provisions their starting
 // rows. No public sign-up exists — this is the only way a client account

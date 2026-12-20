@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { ONBOARDING_SECTIONS } from '@/lib/project2027/questions';
 import { PHOTO_SLOTS } from '@/lib/project2027/config';
+import { setUpApp } from '@/lib/project2027/appAccess';
 
 // Public (no login): a new Project 2027 member fills in their onboarding right
 // after paying. Answers are re-validated against the question schema, then
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
   const now = new Date().toISOString();
 
   const admin = createAdminClient();
-  const { error } = await admin.from('p2027_members').insert({
+  const { data: saved, error } = await admin.from('p2027_members').insert({
     submission_id: submissionId.toLowerCase(),
     first_name: s('first_name')!,
     last_name: s('last_name')!,
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
     appetite_medication: s('appetite_medication') === 'Yes',
     terms_agreed_at: now,
     health_consent_at: now,
-  });
+  }).select('id').single();
 
   if (error) {
     // 23505 = already saved: a double-submit, or this email is already a member.
@@ -67,5 +68,7 @@ export async function POST(req: Request) {
     console.error('project 2027 onboarding insert failed', error.code);
     return NextResponse.json({ error: "We couldn't save your onboarding. Please try again in a moment." }, { status: 500 });
   }
+  // After the thank-you: give them the Vitality app (account + welcome email). Can't fail the form.
+  after(() => setUpApp(admin, saved.id));
   return NextResponse.json({ ok: true });
 }

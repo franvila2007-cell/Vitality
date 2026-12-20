@@ -142,6 +142,9 @@ function Success() {
       <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-neutral-600">
         We&apos;ll add you to the group and your meal plan is on its way within 7 days.
       </p>
+      <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-neutral-600">
+        <b className="font-semibold text-[#1c2449]">Check your email.</b> We&apos;re sending you a link to set up your Vitality app, where you track your food and weight. If it doesn&apos;t show up in a few minutes, look in your spam folder.
+      </p>
     </div>
   );
 }

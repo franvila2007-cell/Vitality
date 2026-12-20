@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import WeekChart from '@/components/challenge/WeekChart';
-import { CallsAttended, StatusSelect } from '@/components/project2027/coach/MemberControls';
+import { AppInviteButton, CallsAttended, StatusSelect } from '@/components/project2027/coach/MemberControls';
 import FlagChips from '@/components/project2027/coach/FlagChips';
 import { PHOTO_BUCKET, P2027_WEEKS, prettyDate } from '@/lib/project2027/config';
 import { byWeek, callsHeld, guaranteeFor, summarise, timingFor } from '@/lib/project2027/stats';
@@ -69,6 +69,20 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
           <p className="mt-1 text-sm text-neutral-700">Worth a private conversation before you push on food targets.</p>
         </div>
       )}
+
+      <section className="mt-5 bg-surface border border-border rounded-xl p-4">
+        <h2 className="text-3xs font-semibold uppercase tracking-wider text-brand">Vitality app</h2>
+        <p className="mt-2 text-sm">
+          {m.client_id
+            ? <>Account created{m.app_invite_sent_at ? <> · welcome email sent {when(m.app_invite_sent_at)}</> : <> · <span className="text-ibf-red">welcome email not sent</span></>}</>
+            : <span className="text-ibf-red">No app account yet</span>}
+        </p>
+        {m.app_invite_note && <p className="mt-1 text-2xs text-ibf-red">{m.app_invite_note}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <AppInviteButton id={m.id} hasAccount={!!m.client_id} />
+          {m.client_id && <Link href={`/coach/clients/${m.client_id}`} className="text-xs font-medium text-brand-dark hover:underline">Open their client page →</Link>}
+        </div>
+      </section>
 
       <section className="mt-5 bg-surface border border-border rounded-xl p-4">
         <div className="flex items-center justify-between gap-2">

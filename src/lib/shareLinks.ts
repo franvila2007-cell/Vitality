@@ -14,6 +14,8 @@ export const SHARE_LINKS: ShareLink[] = [
   { id: 'assessment', emoji: '📋', title: 'Onboarding assessment', use: 'New 1-1 clients', url: `${APP_URL}/assessment` },
   { id: 'vitality-meal-plan', emoji: '🥗', title: 'Vitality meal plan', use: 'Vitality meal plans', url: `${APP_URL}/vitality-meal-plan` },
   { id: 'ibf-meal-plan', emoji: '🛡️', title: 'IronBodyFit meal plan', use: 'IronBodyFit members', url: `${APP_URL}/ironbodyfit-meal-plans` },
+  { id: 'p2027-onboarding', emoji: '🚀', title: 'Project 2027 onboarding', use: 'Project 2027 members, after paying', url: `${APP_URL}/project-2027/onboarding` },
+  { id: 'p2027-checkin', emoji: '✅', title: 'Project 2027 weekly check-in', use: 'Project 2027 members, every Sunday', url: `${APP_URL}/project-2027/check-in` },
   { id: 'app', emoji: '📱', title: 'App login', use: 'Client sign-in', url: `${APP_URL}/login` },
 ];
 
