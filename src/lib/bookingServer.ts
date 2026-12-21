@@ -83,7 +83,11 @@ export async function computeBooking(ctx: BookingContext, userId: string, now = 
   ]);
   if (callsRes.error) throw new Error('calls');
   // Same rule as Google: if a calendar can't be read, pause booking rather than risk a double booking.
-  if (google.errors.length || calendly.error) return { unavailable: true as const };
+  if (google.errors.length || calendly.error) {
+    // Which calendar failed and why (messages never contain the secret links) — shows up in the server logs.
+    console.error('[booking] paused:', JSON.stringify({ google: google.errors, calendly: calendly.error ?? null }));
+    return { unavailable: true as const };
+  }
   const busy = [...google.busy, ...calendly.busy];
 
   const calls = callsRes.data ?? [];
