@@ -23,11 +23,24 @@ async function get(path: string, token: string) {
   return res.json();
 }
 
-export const calendlyConfigured = () => Boolean(process.env.CALENDLY_TOKEN?.trim());
+// A real token is plain visible ASCII. One pasted from a masked field ("••••") or with stray
+// characters can never work, and used as-is it made every booking fail, so it counts as "no token".
+const usableToken = () => {
+  const t = process.env.CALENDLY_TOKEN?.trim();
+  if (!t) return null;
+  if (!/^[\x21-\x7e]+$/.test(t)) {
+    if (!warnedBadToken) { warnedBadToken = true; console.error('[calendly] CALENDLY_TOKEN has characters a token can’t contain (probably pasted masked). Calendly is being skipped; set the real token in Vercel.'); }
+    return null;
+  }
+  return t;
+};
+let warnedBadToken = false;
+
+export const calendlyConfigured = () => usableToken() !== null;
 
 /** Busy ranges for every active Calendly meeting overlapping [from, to). `error` set when Calendly couldn't be read. */
 export async function fetchCalendlyBusy(from: Date, to: Date, opts: { fresh?: boolean } = {}): Promise<{ busy: Busy[]; events: number; error?: string }> {
-  const token = process.env.CALENDLY_TOKEN?.trim();
+  const token = usableToken();
   if (!token) return { busy: [], events: 0 };
   const key = `${from.getTime()}-${to.getTime()}`;
   const hit = cache.get(key);
