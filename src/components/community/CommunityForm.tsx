@@ -20,8 +20,8 @@ function newId() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-// Public community check-in (/community): a short form, then a "where to improve" meter,
-// then the button into the WhatsApp community.
+// Public community check-up (/community): a short form on how someone is doing, then a
+// "where to improve" meter, then an invitation to the WhatsApp community (open to everyone).
 export default function CommunityForm() {
   const [answers, setAnswers] = useState<Answers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -126,8 +126,8 @@ export default function CommunityForm() {
             </div>
 
             <div className="mt-9 rounded-3xl bg-[#e8f7f3] p-5 sm:p-6">
-              <h2 className="text-xl font-semibold">Last step: join the community</h2>
-              <p className="mt-2 text-[16px] leading-relaxed text-neutral-700">Tips, support and people on the same road. Tap below to join the Vitality WhatsApp group.</p>
+              <h2 className="text-xl font-semibold">Come and join us</h2>
+              <p className="mt-2 text-[16px] leading-relaxed text-neutral-700">Everyone is welcome in the free Vitality WhatsApp community: tips, support and people on the same road.</p>
               <a
                 href={WHATSAPP_URL}
                 target="_blank"
@@ -141,10 +141,10 @@ export default function CommunityForm() {
         ) : (
           <div className="assess-rise pt-12 sm:pt-16">
             <h1 className="text-[40px] font-semibold leading-[1.05] tracking-tight sm:text-5xl">
-              Community <span className="assess-gradient bg-clip-text text-transparent">check-in</span>
+              Vitality <span className="assess-gradient bg-clip-text text-transparent">check-up</span>
             </h1>
             <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-neutral-600">
-              It takes about 2 minutes. You will see where you are strongest and where to improve, then you can join the Vitality WhatsApp community.
+              A quick check-up on your health and habits. It takes about 2 minutes, and at the end you will see where you are strongest and where to improve.
             </p>
 
             <QuestionList questions={ABOUT} answers={answers} errors={errors} onChange={setAnswer} />
@@ -158,7 +158,7 @@ export default function CommunityForm() {
 
             <label className="mt-8 flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-200 bg-white p-4">
               <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); setSubmitError(null); }} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
-              <span className="text-sm leading-relaxed text-neutral-700">I&apos;m happy for Vitality to keep my answers and contact me by email about the community.</span>
+              <span className="text-sm leading-relaxed text-neutral-700">I&apos;m happy for Vitality to keep my answers and email me about my check-up and the community.</span>
             </label>
 
             <input ref={honeypot} type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden className="absolute left-[-9999px] h-0 w-0 opacity-0" />

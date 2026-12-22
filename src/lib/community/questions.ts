@@ -1,6 +1,6 @@
 import type { Answers, Section } from '@/lib/assessment/questions';
 
-// The free community check-in (/community): about 2 minutes. Six areas scored 1-10
+// The free community check-up (/community): about 2 minutes. Six areas scored 1-10
 // (10 = great), a goal, the biggest struggle and an optional note. The scores become the
 // "where to improve" meter on the thank-you screen and the overview in the coach app.
 
@@ -30,7 +30,7 @@ export const STRUGGLES = [
 
 export const COMMUNITY_SECTION: Section = {
   id: 'community',
-  title: 'Community check-in',
+  title: 'Community check-up',
   questions: [
     { id: 'first_name', type: 'text', label: 'First name', required: true, autoComplete: 'given-name', half: true },
     { id: 'last_name', type: 'text', label: 'Surname', required: true, autoComplete: 'family-name', half: true },
@@ -38,7 +38,7 @@ export const COMMUNITY_SECTION: Section = {
     ...AREAS.map((a) => ({ id: a.id, type: 'scale' as const, label: a.question, required: true, scaleLabels: [a.low, a.high] as [string, string] })),
     { id: 'goal', type: 'choice', label: 'What is your main goal right now?', required: true, options: GOALS },
     { id: 'struggle', type: 'choice', label: 'What do you struggle with most?', required: true, options: STRUGGLES },
-    { id: 'message', type: 'textarea', label: 'Anything you would like help with?', placeholder: 'Optional. A question, a topic for the group, anything.' },
+    { id: 'message', type: 'textarea', label: 'What would help you most right now?', placeholder: 'Optional. A question, or a topic you would like us to cover.' },
   ],
 };
 

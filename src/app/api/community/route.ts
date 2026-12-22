@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { COMMUNITY_SECTION, scoresFrom } from '@/lib/community/questions';
 
-// Public (no login): the free community check-in. Saved with the service-role key
+// Public (no login): the free community check-up. Saved with the service-role key
 // (the table has no public policy) after the answers are re-validated.
 export async function POST(req: Request) {
   const parsed = await parseFormSubmission(req, [COMMUNITY_SECTION]);
@@ -22,8 +22,8 @@ export async function POST(req: Request) {
     { onConflict: 'submission_id', ignoreDuplicates: true },
   );
   if (error) {
-    console.error('community check-in insert failed', error.code);
-    return NextResponse.json({ error: "We couldn't save your check-in. Please try again in a moment." }, { status: 500 });
+    console.error('community check-up insert failed', error.code);
+    return NextResponse.json({ error: "We couldn't save your check-up. Please try again in a moment." }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
 }

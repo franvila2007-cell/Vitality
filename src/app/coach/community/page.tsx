@@ -3,7 +3,7 @@ import { getInboxCounts } from '@/lib/coach/formInboxes';
 import { InboxTabs } from '@/components/coach/FormInboxes';
 import { AREAS, average, scoreColour, weakest } from '@/lib/community/questions';
 
-// Free community check-ins from the public /community form. Auth/role guard lives in
+// Free community check-ups from the public /community form. Auth/role guard lives in
 // coach/layout.tsx, and RLS only returns rows to the coach anyway.
 export const metadata = { title: 'Community · Vitality' };
 
@@ -26,7 +26,7 @@ export default async function CommunityPage() {
     .limit(500);
   const counts = await getInboxCounts(supabase);
 
-  // The overview counts each person once, using their latest check-in.
+  // The overview counts each person once, using their latest check-up.
   const latest = new Map<string, NonNullable<typeof rows>[number]>();
   for (const r of rows ?? []) if (!latest.has(r.email.toLowerCase())) latest.set(r.email.toLowerCase(), r);
   const people = [...latest.values()];
@@ -42,11 +42,11 @@ export default async function CommunityPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-6 page-fade-in">
       <InboxTabs active="community" counts={counts} />
-      <h1 className="text-h1 font-semibold mb-4">Community check-ins ({rows?.length ?? 0})</h1>
+      <h1 className="text-h1 font-semibold mb-4">Community check-ups ({rows?.length ?? 0})</h1>
 
-      {error && <p className="text-sm text-status-bad-text">Couldn&apos;t load check-ins: {error.message}</p>}
+      {error && <p className="text-sm text-status-bad-text">Couldn&apos;t load check-ups: {error.message}</p>}
       {!error && rows?.length === 0 && (
-        <p className="text-sm text-neutral-400">No check-ins yet. Send people the link to <span className="font-mono">/community</span>.</p>
+        <p className="text-sm text-neutral-400">No check-ups yet. Send people the link to <span className="font-mono">/community</span>.</p>
       )}
 
       {people.length > 0 && (
@@ -103,7 +103,7 @@ export default async function CommunityPage() {
                 <dl className="grid gap-2 text-sm">
                   <div><dt className="text-2xs text-neutral-400">Main goal</dt><dd>{r.answers.goal || '-'}</dd></div>
                   <div><dt className="text-2xs text-neutral-400">Struggles with most</dt><dd>{r.answers.struggle || '-'}</dd></div>
-                  {r.answers.message && <div><dt className="text-2xs text-neutral-400">Their note</dt><dd className="whitespace-pre-wrap">{r.answers.message}</dd></div>}
+                  {r.answers.message && <div><dt className="text-2xs text-neutral-400">What would help them most</dt><dd className="whitespace-pre-wrap">{r.answers.message}</dd></div>}
                 </dl>
               </div>
             </details>

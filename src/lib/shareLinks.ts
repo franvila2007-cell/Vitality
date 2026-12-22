@@ -27,10 +27,10 @@ export const P2027_LINKS: ShareLink[] = [
   { id: 'p2027-drive', emoji: '📁', title: 'Drive folder', use: 'Programme files for members', url: 'https://drive.google.com/drive/folders/1YFyyD7ZW5abZsB7YW2h7_HToPclLW1lU' },
 ];
 
-// The free Vitality community: the check-in form and the WhatsApp group it leads into.
+// The free Vitality community: the check-up form (how people are doing) and the WhatsApp group (open to everyone).
 export const COMMUNITY_LINKS: ShareLink[] = [
-  { id: 'community-checkin', emoji: '🌱', title: 'Community check-in', use: 'Free community, then joins the WhatsApp group', url: `${APP_URL}/community` },
-  { id: 'community-whatsapp', emoji: '💬', title: 'WhatsApp community', use: 'Direct group link', url: 'https://chat.whatsapp.com/FwthwK0uIIZ4nlniP4CL5q' },
+  { id: 'community-checkin', emoji: '🌱', title: 'Community check-up', use: 'How people are doing, free community', url: `${APP_URL}/community` },
+  { id: 'community-whatsapp', emoji: '💬', title: 'WhatsApp community', use: 'Open to everyone, join anytime', url: 'https://chat.whatsapp.com/FwthwK0uIIZ4nlniP4CL5q' },
 ];
 
 // The agreements a normal 1-1 coaching client signs, one per package length.

@@ -19,7 +19,7 @@ export default function LinksPage() {
       </ul>
 
       <h2 className="mb-1 mt-8 text-base font-semibold">Vitality community</h2>
-      <p className="mb-3 text-xs text-neutral-400">The free community: the check-in sends people on to the WhatsApp group.</p>
+      <p className="mb-3 text-xs text-neutral-400">The free community: a check-up on how people are doing, and the WhatsApp group anyone can join.</p>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
         {COMMUNITY_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
       </ul>
