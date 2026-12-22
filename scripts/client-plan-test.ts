@@ -1,0 +1,162 @@
+// Tests for the client's private plan page: npx tsx scripts/client-plan-test.ts
+// Made-up plans in an in-memory database; nothing live is read or written.
+import { createClient } from '@supabase/supabase-js';
+import type { createAdminClient } from '../src/lib/supabase/admin';
+import { planBrand, PLAN_BRANDS } from '../src/lib/mealPlan/brands';
+import { fitPortions, type RecipeItem } from '../src/lib/mealPlan/nutrition';
+import type { Recipe } from '../src/lib/mealPlan/recipes';
+import { cleanSteps, splitMethod, stepsOf } from '../src/lib/mealPlan/steps';
+import { calculateTargets, type MealSlot } from '../src/lib/mealPlan/targets';
+import { dayTotals, EATING_OUT } from '../src/lib/clientPlan/plan';
+import { activeLinkPath, openPlan, PlanSaveError, savePlanAction, turnLinkOff, turnLinkOn } from '../src/lib/clientPlan/server';
+import { contrast, themeVars } from '../src/lib/clientPlan/theme';
+import { recipeKeys } from '../src/lib/clientPlan/view';
+import { fillWeek, maltaToday, mondayOf, plusDays, weekday } from '../src/lib/clientPlan/week';
+import { fakeFetch, type FakeDb } from './client-plan-fake-db';
+
+let fail = 0;
+const check = (name: string, ok: boolean, extra: unknown = '') => { if (!ok) fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`, ok ? '' : extra); };
+
+// ── fixtures ─────────────────────────────────────────────────────────────
+const PROTEINS = ['chicken_breast', 'cod', 'eggs', 'sirloin_steak'];
+function planState(meals: 2 | 3, seed: number) {
+  const targets = calculateTargets({ sex: 'Male', age: 30, heightCm: 187, weightKg: 91.7, sessionsPerWeek: 4, mealsPerDay: meals, hasMedicalCondition: true, takesMedication: false, fatLossGoal: true });
+  const recipes: Recipe[] = targets.meals.flatMap((m) => PROTEINS.map((p, i) => {
+    const items: RecipeItem[] = [{ ingredientId: p, grams: 180, role: 'protein' }, { ingredientId: 'potatoes', grams: 300 + seed, role: 'carb' }, { ingredientId: 'butter', grams: 8 + i + seed, role: 'fixed' }];
+    return { slot: m.slot, name: `${m.label} ${p} ${seed}`, method: 'Cook it. Serve it.', photoQuery: '', mainProteinId: p, mainCarbId: 'potatoes', fit: fitPortions(items, m) };
+  }));
+  const rules = { excludedTags: [], excludedIngredientIds: ['peanut_butter'], excludedTerms: ['secret-allergy'], avoidDishStyles: [], preferredIngredientIds: [], exclusionNote: 'All your meals are secret-allergy free.', unclear: ['secret-note'] };
+  const intake = { firstName: 'Alex', fullName: 'Alex Secretsurname', targets: { heightCm: 187, weightKg: 91.7 }, rules, cookingTime: '30 min', mealStyle: '', flags: [{ code: 'medical_condition', message: 'secret-medical' }] };
+  return { intake, targets, recipes, photos: Object.fromEntries(recipes.map((r) => [r.name, { url: `https://x.test/${r.name}.jpg` }])) };
+}
+const db: FakeDb = {
+  meal_plan_links: [], meal_plan_client_meals: [],
+  meal_plan_requests: [{ id: 'reqA', source: 'ironbodyfit' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }],
+  meal_plans: [
+    { id: 'planA', request_id: 'reqA', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(3, 1) },
+    { id: 'planB', request_id: 'reqB', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(2, 2) },
+    { id: 'planC', request_id: 'reqC', version: 1, status: 'ready', approved_at: null, state: planState(2, 3) },
+    { id: 'planD', request_id: 'reqD', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(2, 3) },
+  ],
+};
+const admin = createClient('http://db.test', 'key', { global: { fetch: fakeFetch(db) }, auth: { persistSession: false } }) as unknown as ReturnType<typeof createAdminClient>;
+const tokenOf = async (req: string) => (await activeLinkPath(admin, req))?.replace('/plan/', '') ?? '';
+const refused = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch (e) { return e instanceof PlanSaveError; } };
+
+async function main() {
+  // ── week ────────────────────────────────────────────────────────────────
+  const opts = (s: string, p = PROTEINS) => p.map((x, i) => ({ key: `${s}${i}`, mainProteinId: x }));
+  const w = fillWeek([opts('l'), opts('d')]);
+  check('same plan in, same week out', JSON.stringify(w) === JSON.stringify(fillWeek([opts('l'), opts('d')])));
+  check('seven days per meal, every option used', w.every((m) => m.length === 7 && new Set(m).size === 4));
+  check('never the same meal two days running, Sunday to Monday included', w.every((m) => m.every((k, d) => k !== m[(d + 1) % 7])));
+  check('no day repeats its main protein when it can be avoided', w[0].every((k, d) => k[1] !== w[1][d][1]));
+  check('one to six options still fill the week', [1, 2, 3, 5, 6].every((n) => fillWeek([Array.from({ length: n }, (_, i) => ({ key: `${i}`, mainProteinId: 'x' }))])[0].length === 7));
+
+  // ── midnight in Malta ───────────────────────────────────────────────────
+  check('winter: 22:59 UTC is still the same day', maltaToday(new Date('2026-12-22T22:59:59Z')) === '2026-12-22');
+  check('winter: 23:00 UTC is the next day', maltaToday(new Date('2026-12-22T23:00:00Z')) === '2026-12-23');
+  check('summer: 22:00 UTC is the next day', maltaToday(new Date('2026-07-01T21:59:59Z')) === '2026-07-01' && maltaToday(new Date('2026-07-01T22:00:00Z')) === '2026-07-02');
+  check('weeks start on Monday, over a new year too', mondayOf('2027-01-01') === '2026-12-28' && weekday('2026-12-28') === 0 && plusDays('2026-12-31', 1) === '2027-01-01');
+
+  // ── steps ───────────────────────────────────────────────────────────────
+  check('old method splits by sentence, no timers', JSON.stringify(splitMethod('Roast at 200°C for 35 minutes. Serve.')) === JSON.stringify([{ text: 'Roast at 200°C for 35 minutes.', minutes: null }, { text: 'Serve.', minutes: null }]));
+  check('stated minutes kept, invented minutes dropped', cleanSteps([{ text: 'Simmer for 10 minutes.', minutes: 10 }, { text: 'Fry until golden.', minutes: 8 }, { text: 'Bake 12–15 min.', minutes: 15 }]).map((s) => s.minutes).join() === '10,,15');
+  check('temperature is never read as minutes', cleanSteps([{ text: 'Roast at 200°C until crisp.', minutes: 200 }])[0].minutes === null);
+  check('no steps saved: falls back to the method', stepsOf({ method: 'A. B.' }).length === 2);
+
+  // ── brands ──────────────────────────────────────────────────────────────
+  check('partner flag set for the gym only', PLAN_BRANDS.ironbodyfit.partner && !PLAN_BRANDS.vitality.partner);
+  let threw = false; try { planBrand('unknown_gym'); } catch { threw = true; }
+  check('unknown source never falls back to Vitality', threw);
+  for (const c of ['#e3173e', '#ffe600', '#111111', '#ffffff', '#00a651', '#7a7a7a', '#ff8a00', '#1b3fae']) {
+    const v = themeVars(c);
+    const min = Math.min(contrast(v['--l-a'], v['--l-on']), contrast(v['--l-b'], v['--l-on']), contrast(v['--d-a'], v['--d-on']), contrast(v['--l-ink'], '#ffffff'), contrast(v['--d-ink'], '#0f1213'), contrast(v['--pop'], v['--on-pop']));
+    check(`text readable on ${c}`, min >= 4.5, min);
+  }
+
+  // ── the link ────────────────────────────────────────────────────────────
+  for (const r of ['reqA', 'reqB', 'reqC', 'reqD']) await turnLinkOn(admin, r);
+  const [a, b, c] = [await tokenOf('reqA'), await tokenOf('reqB'), await tokenOf('reqC')];
+  const now = new Date('2026-12-22T09:00:00Z'); // a Tuesday
+  check('tokens are long and different', a.length === 43 && a !== b);
+  await turnLinkOn(admin, 'reqA');
+  check('approving again keeps the same link', (await tokenOf('reqA')) === a);
+  check('wrong link does not open', !(await openPlan(admin, 'x'.repeat(43), now)) && !(await openPlan(admin, '', now)) && !(await openPlan(admin, 'a,b', now)));
+  check('unapproved plan does not open', !(await openPlan(admin, c, now)));
+  const A = (await openPlan(admin, a, now))!;
+  const B = (await openPlan(admin, b, now))!;
+  check('3-meal and 2-meal plans open', A.plan.slots.length === 3 && B.plan.slots.length === 2 && A.plan.days.length === 14);
+  check('gym plan carries the gym brand', A.plan.brand.key === 'ironbodyfit' && B.plan.brand.key === 'vitality');
+  const sent = JSON.stringify(A.plan);
+  check('nothing private is sent to the browser', !/secret|91\.7|187|weightKg|heightCm|peanut|email|flags|rules|planA|reqA/i.test(sent), sent.match(/secret|91\.7|187|weightKg|heightCm|peanut|email|flags|rules|planA|reqA/i)?.[0]);
+
+  // ── totals, swaps, eating out ───────────────────────────────────────────
+  const today = B.plan.today;
+  const day = (p: typeof B) => p.plan.days.find((d) => d.date === today)!;
+  const before = day(B);
+  const lunch = before.meals.find((m) => m.slot === 'lunch')!;
+  const other = B.plan.recipes.find((r) => r.slot === 'lunch' && r.key !== lunch.choice)!;
+  await savePlanAction(admin, B, { action: 'swap', day: today, slot: 'lunch', choice: other.key });
+  let B2 = (await openPlan(admin, b, now))!;
+  const dinner = B.plan.recipes.find((r) => r.key === before.meals.find((m) => m.slot === 'dinner')!.choice)!;
+  const t = dayTotals(B2.plan, day(B2).meals);
+  check('swap is saved and the day adds up to the chosen meals', (['kcal', 'protein', 'carbs', 'fat'] as const).every((k) => t[k] === other[k] + dinner[k]), t);
+  await savePlanAction(admin, B2, { action: 'eat', day: today, slot: 'lunch', eaten: true });
+  B2 = (await openPlan(admin, b, now))!;
+  check('ticking eaten keeps the swap', day(B2).meals[0].eaten && day(B2).meals[0].choice === other.key);
+  await savePlanAction(admin, B2, { action: 'swap', day: today, slot: 'dinner', choice: EATING_OUT });
+  B2 = (await openPlan(admin, b, now))!;
+  const out = dayTotals(B2.plan, day(B2).meals);
+  const kept = B2.plan.slots.find((s) => s.slot === 'dinner')!.kcal;
+  check('eating out counts its calories only', out.kcal === other.kcal + kept && out.protein === other.protein && out.carbs === other.carbs && out.fat === other.fat, out);
+  await savePlanAction(admin, B2, { action: 'training', training: 'midday' });
+  check('training time is remembered', (await openPlan(admin, b, now))!.plan.training === 'midday');
+
+  // ── what must be refused ────────────────────────────────────────────────
+  const foreign = A.plan.recipes.find((r) => r.slot === 'lunch')!.key;
+  const save = (body: unknown) => () => savePlanAction(admin, B2, body);
+  check('another client’s recipe is refused', await refused(save({ action: 'swap', day: today, slot: 'lunch', choice: foreign })));
+  check('a dinner can’t be put at lunch', await refused(save({ action: 'swap', day: today, slot: 'lunch', choice: dinner.key })));
+  check('a meal the plan doesn’t have is refused', await refused(save({ action: 'eat', day: today, slot: 'breakfast' as MealSlot, eaten: true })));
+  check('tomorrow can’t be ticked, tomorrow can be swapped', await refused(save({ action: 'eat', day: plusDays(today, 1), slot: 'lunch', eaten: true })) && !(await refused(save({ action: 'swap', day: plusDays(today, 1), slot: 'lunch', choice: other.key }))));
+  check('old, far and made-up days are refused', (await Promise.all([plusDays(today, -2), plusDays(today, 40), '2026-02-31', 'x', null].map((d) => refused(save({ action: 'swap', day: d, slot: 'lunch', choice: other.key }))))).every(Boolean));
+  check('nonsense is refused', (await Promise.all([null, {}, { action: 'drop' }, { action: 'training', training: 'night' }, { action: 'eat', day: today, slot: 'lunch', eaten: 'yes' }].map((x) => refused(save(x))))).every(Boolean));
+
+  // ── midnight ────────────────────────────────────────────────────────────
+  const late = (await openPlan(admin, b, new Date('2026-12-22T22:59:00Z')))!;
+  const after = (await openPlan(admin, b, new Date('2026-12-22T23:01:00Z')))!;
+  check('the day changes at midnight in Malta', late.plan.today === '2026-12-22' && after.plan.today === '2026-12-23');
+  check('a new day starts with nothing eaten', after.plan.days.find((d) => d.date === '2026-12-23')!.meals.every((m) => !m.eaten));
+  check('a tick just after midnight still saves to yesterday', !(await refused(() => savePlanAction(admin, after, { action: 'eat', day: '2026-12-22', slot: 'dinner', eaten: true }))));
+
+  // ── rebuilt plan ────────────────────────────────────────────────────────
+  db.meal_plans.push({ id: 'planB2', request_id: 'reqB', version: 2, status: 'ready', approved_at: null, state: planState(2, 9) });
+  check('an unapproved rebuild never shows', (await openPlan(admin, b, now))!.planId === 'planB');
+  db.meal_plans.find((p) => p.id === 'planB')!.approved_at = null;
+  check('link closed while the rebuild waits for approval', !(await openPlan(admin, b, now)));
+  db.meal_plans.find((p) => p.id === 'planB2')!.approved_at = '2026-01-02';
+  const N = (await openPlan(admin, b, now))!;
+  check('same link opens the rebuilt plan', N.planId === 'planB2');
+  check('every meal is a recipe of the new plan', N.plan.days.every((d) => d.meals.every((m) => m.choice === EATING_OUT || N.plan.recipes.some((r) => r.key === m.choice && r.slot === m.slot))));
+  check('old swap dropped, eaten tick and eating out kept', day(N).meals[0].choice !== other.key && day(N).meals[0].eaten && day(N).meals[1].choice === EATING_OUT);
+
+  // ── small edits keep the client's swaps ─────────────────────────────────
+  const st = planState(2, 2);
+  const renamed = st.recipes.map((r) => ({ ...r, name: `${r.name} new`, method: 'Other words.' }));
+  check('renaming a recipe keeps its key', recipeKeys(st.recipes).join() === recipeKeys(renamed).join());
+
+  // ── an edit that fails its checks, and turning the link off ─────────────
+  db.meal_plans[0].status = 'needs_review';
+  check('approved plan that now fails its checks is closed', !(await openPlan(admin, a, now)));
+  db.meal_plans[0].status = 'ready';
+  await turnLinkOff(admin, 'reqA');
+  check('turned-off link does not open', !(await openPlan(admin, a, now)) && (await activeLinkPath(admin, 'reqA')) === null);
+  await turnLinkOn(admin, 'reqA');
+  const a2 = await tokenOf('reqA');
+  check('turned on again: new address opens, old one stays closed', a2 !== a && !!(await openPlan(admin, a2, now)) && !(await openPlan(admin, a, now)));
+
+  console.log(fail ? `\n${fail} FAILED` : '\nall passed');
+  process.exit(fail ? 1 : 0);
+}
+main();

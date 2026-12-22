@@ -5,6 +5,8 @@ import type { Answers } from '@/lib/assessment/questions';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Issue } from '@/lib/mealPlan/validate';
 import { recipeIngredientsLine } from '@/lib/mealPlan/gammaContent';
+import { activeLinkPath } from '@/lib/clientPlan/server';
+import { APP_URL } from '@/lib/shareLinks';
 import { ibfLocation } from '@/lib/mealPlan/questions';
 import MealPlanReview, { type ReviewRecipe } from '@/components/coach/MealPlanReview';
 
@@ -39,6 +41,7 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
     );
   }
 
+  const linkPath = await activeLinkPath(admin, plan.request_id);
   const t = state.targets;
   const slotLabel = new Map(t.meals.map((m) => [m.slot, m.label]));
   const recipes: ReviewRecipe[] = state.recipes.map((r) => {
@@ -72,6 +75,7 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
       approvedAt={plan.approved_at ? fmtDate(plan.approved_at) : null}
       draftedAt={plan.drafted_at ? fmtDate(plan.drafted_at) : null}
       recipes={recipes}
+      link={linkPath ? { path: linkPath, url: `${APP_URL}${linkPath}` } : null}
     />
   );
 }

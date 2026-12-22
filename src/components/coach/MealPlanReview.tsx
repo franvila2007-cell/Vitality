@@ -58,10 +58,13 @@ export default function MealPlanReview(props: {
   approvedAt: string | null;
   draftedAt: string | null;
   recipes: ReviewRecipe[];
+  /** The client's private page, while its link is on */
+  link: { path: string; url: string } | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   async function act(key: string, body: object | FormData) {
     setBusy(key);
@@ -129,6 +132,42 @@ export default function MealPlanReview(props: {
           ? <button onClick={() => act('unapprove', { action: 'unapprove' })} disabled={!!busy} className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium disabled:opacity-50">{busy === 'unapprove' ? 'Removing…' : 'Undo tick'}</button>
           : <button onClick={() => act('approve', { action: 'approve' })} disabled={!!busy || props.blockerCount > 0} className="rounded-lg bg-brand text-white px-5 py-2 text-sm font-semibold disabled:opacity-40">{busy === 'approve' ? 'Making the PDF…' : '✓ Approve plan'}</button>)}
       </div>
+
+      {/* The client's own page */}
+      {(props.link || props.approvedAt) && (
+        <div className="mt-3 rounded-xl border border-border bg-surface px-4 py-3 flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-56 text-sm">
+            <span className="font-semibold">{props.link ? 'Client’s private page' : 'The client’s link is off'}</span>
+            <p className="text-2xs text-neutral-500">
+              {!props.link
+                ? 'Turn it on to get a new link. Any old link stays closed.'
+                : !props.approvedAt || props.blockerCount > 0
+                  ? 'Closed for the client until this plan is approved and passes its checks.'
+                  : 'Send them this link. It works on any phone, with no password.'}
+            </p>
+          </div>
+          {props.link
+            ? <>
+                <a href={props.link.path} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50">Open plan ↗</a>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(props.link!.url);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2500);
+                    } catch { window.prompt('Copy this link:', props.link!.url); }
+                  }}
+                  className="rounded-lg bg-brand text-white px-4 py-2 text-sm font-semibold"
+                >{copied ? '✓ Copied' : 'Copy link'}</button>
+                <button
+                  onClick={() => { if (confirm(`Turn off ${props.name}'s link? It stops working straight away. You can make a new link later; this one won't work again.`)) act('link', { action: 'link_off' }); }}
+                  disabled={!!busy}
+                  className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-status-bad-text hover:bg-neutral-50 disabled:opacity-50"
+                >{busy === 'link' ? 'Turning off…' : 'Turn link off'}</button>
+              </>
+            : <button onClick={() => act('link', { action: 'link_on' })} disabled={!!busy} className="rounded-lg bg-brand text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === 'link' ? 'Making it…' : 'Turn link on'}</button>}
+        </div>
+      )}
 
       {error && <p className="mt-3 rounded-lg bg-status-bad-bg px-3 py-2 text-sm text-status-bad-text">{error}</p>}
 

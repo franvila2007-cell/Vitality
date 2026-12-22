@@ -6,6 +6,7 @@ import * as z from 'zod/v4';
 import type { Intake } from './intake';
 import type { MealSlot, MealTarget } from './targets';
 import { askClaude, type ClaudeUsage } from './claude';
+import { cleanSteps, type RecipeStep } from './steps';
 import { fitPortions, ingredient, type FitResult, type RecipeItem } from './nutrition';
 
 export const OPTIONS_PER_MEAL = 4;
@@ -14,6 +15,8 @@ export type Recipe = {
   slot: MealSlot;
   name: string;
   method: string;
+  /** The method, one action at a time, for cook mode. Plans made before steps existed don't have them (steps.ts splits their method). */
+  steps?: RecipeStep[];
   /** Search words for the stock photo, e.g. "baked salmon with potatoes and green beans" */
   photoQuery: string;
   mainProteinId: string;
@@ -28,7 +31,7 @@ Rules for every recipe:
 - When a food is excluded (allergy, intolerance or dislike), simply leave it out. Never use or mention "free-from" versions or substitutes — no lactose-free or dairy-free milk, yoghurt or cheese, no plant-based or vegan alternatives, no nut-free spreads, no gluten-free bread. Build the dish from foods that are naturally fine for the client.
 - Cook with butter or ghee (or, if those aren't on the list, coconut oil, avocado oil or beef tallow). Olive oil is used raw only — drizzled or as a dressing, never for frying, roasting or baking. The method must reflect this.
 - Carbohydrates: build meals mainly on potatoes, rice, sweet potatoes and couscous, plus fruit. Avoid wheat, flour and grain products — bread, wraps, tortillas, noodles, crackers, crispbreads, bulgur — wherever possible. Oats, pasta and sourdough are fine occasionally: at most two recipes in the whole plan may use any of oats, pasta, sourdough or other bread, and at most one of those may use oats. If the client's food rules leave no other option, use them anyway.
-- Practical home cooking within the client's cooking time. Short, clear method: 1–3 sentences, like "Roast the potatoes in ghee at 200°C until golden; grill the chicken and serve with the courgette."
+- Practical home cooking within the client's cooking time. Write the method as 2–5 short steps in cooking order, one action each, as full sentences, like "Roast the potatoes in ghee at 200°C until golden." then "Grill the chicken until cooked through and serve with the courgette." All steps together stay under 350 characters. Give a step's minutes only when its own text says that number of minutes ("Simmer for 10 minutes." is 10); otherwise minutes is null. Never guess a time just to fill it in.
 - Natural, appealing dish names, e.g. "Honey Chicken with Potatoes", "Garlic Prawns and Rice". Never name a cuisine or style the client wants to avoid.
 - Within one meal, the four options must be genuinely different dishes: a different main protein or a different carbohydrate and cooking style — not the same dish with one swap.
 - Build around the foods the client already enjoys and eats often.
@@ -43,7 +46,7 @@ function recipeSchema(allowedIds: [string, ...string[]], slots: [MealSlot, ...Me
     recipes: z.array(z.object({
       slot: z.enum(slots),
       name: z.string(),
-      method: z.string(),
+      steps: z.array(z.object({ text: z.string(), minutes: z.number().int().nullable() })),
       photo_query: z.string(),
       ingredients: z.array(z.object({
         ingredient_id: z.enum(allowedIds),
@@ -71,7 +74,9 @@ function toRecipe(p: Proposed, meal: MealTarget): Recipe {
   }
   const fit = fitPortions(items, { kcal: meal.kcal, protein: meal.protein });
   const byWeight = (role: string) => fit.items.filter((i) => i.role === role).sort((a, b) => b.grams - a.grams)[0]?.ingredientId ?? null;
-  return { slot: p.slot, name: p.name.trim(), method: p.method.trim(), photoQuery: p.photo_query.trim(), mainProteinId: byWeight('protein') ?? '', mainCarbId: byWeight('carb'), fit };
+  // The PDF and the checks read the method; it's the same steps in one paragraph, so the two can't differ.
+  const steps = cleanSteps(p.steps);
+  return { slot: p.slot, name: p.name.trim(), method: steps.map((s) => s.text).join(' '), steps, photoQuery: p.photo_query.trim(), mainProteinId: byWeight('protein') ?? '', mainCarbId: byWeight('carb'), fit };
 }
 
 function clientBrief(intake: Intake, meals: MealTarget[]): string {

@@ -2,7 +2,7 @@
 import { bmrMifflin, activityFor, calculateTargets, splitMeals, type TargetsInput } from '../src/lib/mealPlan/targets';
 import { recipeNutrition, fitPortions, INGREDIENT_BY_ID, KCAL_TOLERANCE } from '../src/lib/mealPlan/nutrition';
 import { INGREDIENTS } from '../src/lib/mealPlan/ingredients.data';
-import { buildGammaPrompt, checkGammaPrompt, COVER_HEADING } from '../src/lib/mealPlan/gammaContent';
+import { buildGammaPrompt, checkGammaPrompt, COVER_HEADING, mealLine } from '../src/lib/mealPlan/gammaContent';
 import type { Recipe } from '../src/lib/mealPlan/recipes';
 import { validatePlan } from '../src/lib/mealPlan/validate';
 
@@ -144,6 +144,15 @@ check('tolerance is ±7.5%', KCAL_TOLERANCE === 0.075);
   const targetBlockers = validatePlan(input).filter((i) => i.level === 'blocker' && /maintenance|Macros|rounded/.test(i.message));
   check('validation accepts the current deficit', targetBlockers.length === 0, JSON.stringify(targetBlockers));
   check('eggs-only prompt passes pre-flight', checkGammaPrompt(prompt, input).length === 0, checkGammaPrompt(prompt, input).join('; '));
+}
+
+// ── Dinner is only "larger" when the numbers say so ──
+{
+  const evening = calculateTargets({ ...base, mealsPerDay: 2 });
+  check('dinner has most calories → "larger"', mealLine('dinner', evening.meals).startsWith('A larger meal'));
+  const swapped = evening.meals.map((x, i, all) => ({ ...x, kcal: all[all.length - 1 - i].kcal }));
+  check('lunch has more calories → dinner not "larger"', swapped[0].kcal > swapped[1].kcal && !/larger/.test(mealLine('dinner', swapped)));
+  check('same calories → dinner not "larger"', !/larger/.test(mealLine('dinner', evening.meals.map((x) => ({ ...x, kcal: 800 })))));
 }
 
 console.log(fail ? `\n${fail} FAILED` : '\nall passed');

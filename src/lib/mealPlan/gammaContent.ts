@@ -8,8 +8,9 @@
 // rather than writing anything itself.
 import type { FoodRules } from './intake';
 import { allowedIngredients } from './intake';
+import { PLAN_BRANDS } from './brands';
 import type { Recipe } from './recipes';
-import { DEFICIT, type Targets } from './targets';
+import { DEFICIT, type MealSlot, type MealTarget, type Targets } from './targets';
 
 /** Master template: https://gamma.app/docs/Vitality-x-IronBody-Fit-Meal-Plan-ga6qb7jmek6n2ty */
 export const MASTER_TEMPLATE_ID = 'g_k6cleceikwa2zzb';
@@ -17,7 +18,7 @@ export const MASTER_TEMPLATE_ID = 'g_k6cleceikwa2zzb';
 /** The template's cover heading — every plan keeps it word for word; the client's name goes only in the welcome line. */
 // The gym's name is always spelled "Iron BodyFit" in plans, whatever spelling
 // the template uses.
-export const BRAND = 'Iron BodyFit';
+export const BRAND = PLAN_BRANDS.ironbodyfit.name;
 export const COVER_HEADING = `VITALITY × ${BRAND} Personal Meal Plan`;
 
 export type GammaPlanInput = {
@@ -86,11 +87,14 @@ function builtAround(recipes: Recipe[]): string {
   return joinList([...words, 'vegetables']);
 }
 
-const MEAL_LINE: Record<string, string> = {
-  breakfast: 'A satisfying morning meal',
-  lunch: 'A satisfying, hearty meal with protein, potatoes and vegetables',
-  dinner: 'A larger meal with protein, whole-food carbohydrates and fats',
-};
+/** One line per meal on the targets page. Dinner is only called larger when it has the most calories. */
+export function mealLine(slot: MealSlot, meals: MealTarget[]): string {
+  if (slot === 'breakfast') return 'A satisfying morning meal';
+  if (slot === 'lunch') return 'A satisfying, hearty meal with protein, potatoes and vegetables';
+  const dinner = meals.find((m) => m.slot === 'dinner')?.kcal ?? 0;
+  const largest = meals.every((m) => m.slot === 'dinner' || m.kcal < dinner);
+  return `A ${largest ? 'larger' : 'satisfying'} meal with protein, whole-food carbohydrates and fats`;
+}
 
 /**
  * Every client-specific sentence in the plan, worked out once. The PDF
@@ -131,7 +135,7 @@ export function planTexts(p: Omit<GammaPlanInput, 'photos'>) {
     approach: `Structured calorie targets, high protein, whole foods, and ${nWord} satisfying meals.`,
     caloriesStatLine: t.deficitApplied ? `Daily fat-loss target: ${DEFICIT} calories below maintenance.` : 'Your daily calorie target.',
     fatStatLine: `${t.fat}g daily from foods such as ${joinList(keepFoods([['eggs', ['eggs']], ['meat', ['chicken_breast', 'beef_mince_5']], ['avocado', ['avocado']], ['olive oil', ['olive_oil']]], allowed))}.`,
-    mealLine: (slot: string) => MEAL_LINE[slot],
+    mealLine: (slot: MealSlot) => mealLine(slot, t.meals),
     breakfastIntro: `Four breakfasts at around ${kcalOf('breakfast')} kcal each for ${firstName}. All ingredient quantities are raw grams, and nutrition values are estimates.${note}`,
     /** The lunch intro, split around its bold part */
     lunchIntro: [`Lovely nutrient-dense lunches for ${firstName}, built around ${builtAround(bySlot('lunch'))}. Each option provides `, `around ${kcalOf('lunch')} kcal`, `. All ingredient quantities are raw grams; rice is weighed dry, and nutrition values are estimates.${n === 2 ? note : ''}`] as const,
@@ -164,7 +168,7 @@ Stat "${t.protein}g" — Protein — "${t.protein}g daily to support muscle and 
 Stat "${t.carbs}g" — Carbohydrates — "${t.carbs}g daily to fuel training and daily activity."
 Stat "${t.fat}g" — Fat — "${fatStatLine}"
 "Suggested Daily Meal Structure" — exactly ${n} arrow steps, no clock times:
-${t.meals.map((m) => `- ${m.label}: "~${m.kcal} calories · ${MEAL_LINE[m.slot]}"`).join('\n')}`);
+${t.meals.map((m) => `- ${m.label}: "~${m.kcal} calories · ${mealLine(m.slot, t.meals)}"`).join('\n')}`);
 
   if (n === 3) {
     sections.push(`## Card 4 — Breakfast Options — About ${kcalOf('breakfast')} kcal Each

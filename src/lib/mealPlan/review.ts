@@ -13,6 +13,7 @@ import { ibfLocation } from './questions';
 import { planFileName, renderPlanHtml } from './planDocument';
 import { htmlToPdf, shrinkPhotos } from './planPdf';
 import type { Issue } from './validate';
+import { turnLinkOn } from '@/lib/clientPlan/server';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -143,7 +144,8 @@ export async function editRecipeText(admin: Admin, planId: string, recipeName: s
   const name = edit.name?.trim() || r.name;
   const method = edit.method?.trim() || r.method;
   if (name !== r.name && state.recipes!.some((x) => x.name === name)) throw new ReviewError('Another recipe already has that name');
-  const updated = { ...r, name, method };
+  // The steps are the method cut up, so a rewritten method drops them (the page then splits it by sentence).
+  const updated = { ...r, name, method, ...(method !== r.method ? { steps: undefined } : {}) };
   const recipes = state.recipes!.map((x) => (x === r ? updated : x));
   const photos = { ...state.photos };
   const photoOptions = { ...state.photoOptions };
@@ -190,6 +192,8 @@ export async function approvePlan(admin: Admin, planId: string, coachId: string,
   await storePdf(admin, planId, appUrl);
   const { error } = await admin.from('meal_plans').update({ approved_at: new Date().toISOString(), approved_by: coachId }).eq('id', planId);
   if (error) throw error;
+  // The client's private page. The tick stands even if this fails: the review screen then offers to make the link.
+  await turnLinkOn(admin, plan.request_id).catch((err) => console.error('client plan link failed', { planId, message: err?.message }));
 }
 
 /** Takes the tick off again (only before the plan has gone into a draft). */

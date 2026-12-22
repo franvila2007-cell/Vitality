@@ -38,6 +38,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith('/ironbodyfit-meal-plans') || path.startsWith('/api/meal-plan') ||
     path.startsWith('/vitality-meal-plan') || path.startsWith('/v-plan') || path.startsWith('/api/v-plan') ||
     path.startsWith('/join') || path.startsWith('/api/join') ||
+    // A client's private meal plan (the secret token in the address is checked by the page and its endpoint).
+    path.startsWith('/plan/') || path.startsWith('/api/plan/') ||
     // Free community check-in (public link) + its endpoint.
     path.startsWith('/community') || path.startsWith('/api/community') ||
     path.startsWith('/challenge') || path.startsWith('/api/challenge') ||

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { approvePlan, choosePhoto, editRecipeText, redoPlan, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
+import { approvePlan, choosePhoto, editRecipeText, loadPlan, redoPlan, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
+import { turnLinkOff, turnLinkOn } from '@/lib/clientPlan/server';
 import { kickWorker } from '@/lib/mealPlan/worker';
 
 export const runtime = 'nodejs';
@@ -10,7 +11,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 // Coach-only actions from the meal-plan review screen.
-// JSON body: { action: 'approve' | 'unapprove' | 'redo' | 'refind' | 'photo' | 'recipe' | 'text', recipe?, option?, name?, method? }
+// JSON body: { action: 'approve' | 'unapprove' | 'redo' | 'refind' | 'photo' | 'recipe' | 'text' | 'link_on' | 'link_off', recipe?, option?, name?, method? }
 // Multipart body (photo upload): recipe, file.
 export async function POST(req: Request, { params }: { params: Promise<{ planId: string }> }) {
   const { planId } = await params;
@@ -41,6 +42,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
         return NextResponse.json({ ok: true, planId: newPlanId });
       }
       case 'unapprove': await unapprovePlan(admin, planId); return NextResponse.json({ ok: true });
+      case 'link_on':
+      case 'link_off': {
+        const { plan } = await loadPlan(admin, planId);
+        if (body.action === 'link_off') await turnLinkOff(admin, plan.request_id);
+        else if (!plan.approved_at) throw new ReviewError('Approve the plan first');
+        else await turnLinkOn(admin, plan.request_id);
+        return NextResponse.json({ ok: true });
+      }
       case 'photo':
         if (!body.recipe || !body.option) break;
         return NextResponse.json({ ok: true, issues: await choosePhoto(admin, planId, body.recipe, body.option) });

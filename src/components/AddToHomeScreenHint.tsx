@@ -18,8 +18,8 @@ export default function AddToHomeScreenHint() {
     setVisible(isIOS && !isStandalone && !dismissed);
   }, []);
 
-  // The public onboarding form isn't the installable app.
-  if (!visible || pathname.startsWith('/assessment')) return null;
+  // The public onboarding form and clients' private plan pages aren't the installable app.
+  if (!visible || pathname.startsWith('/assessment') || pathname.startsWith('/plan/')) return null;
 
   function dismiss() {
     localStorage.setItem(DISMISSED_KEY, '1');
