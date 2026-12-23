@@ -137,8 +137,9 @@ export async function readIntake(answers: Answers): Promise<Intake> {
   const firstName = fullName.split(' ')[0] ?? '';
   const sex = str(answers, 'sex') as Sex;
   const mealsRaw = Number(str(answers, 'meals_per_day'));
+  const own = isVitalityForm(answers);
   // The Vitality form asks the same thing as "training_days".
-  const sessionsRaw = str(answers, 'exercise_sessions') || str(answers, 'training_days');
+  const sessionsRaw = str(answers, own ? 'training_days' : 'exercise_sessions');
 
   const targets: TargetsInput = {
     sex,
@@ -155,9 +156,8 @@ export async function readIntake(answers: Answers): Promise<Intake> {
   };
   if (mealsRaw === 1) flags.push({ code: 'meal_count', message: 'Asked for 1 meal a day — the plan uses 2 meals. Check with the client.' });
 
-  if (mealsRaw > 3) flags.push({ code: 'meal_count', message: `Asked for ${mealsRaw} meals a day — the plan uses 3 meals. Check with the client.` });
+  if (own && mealsRaw > 3) flags.push({ code: 'meal_count', message: `Asked for ${mealsRaw} meals a day — the plan uses 3 meals. Check with the client.` });
 
-  const own = isVitalityForm(answers);
   const leftOut = own ? mealsLeftOut(answers, targets.mealsPerDay) : [];
   if (leftOut.length) flags.push({ code: 'meal_count', message: `Also ticked ${leftOut.join(', ')} on the form. The plan has ${targets.mealsPerDay === 2 ? 'lunch and dinner' : 'breakfast, lunch and dinner'} only.` });
 

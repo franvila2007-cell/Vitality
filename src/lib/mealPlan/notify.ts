@@ -94,7 +94,7 @@ export async function notifyPlans(admin: Admin, appUrl: string): Promise<number>
   const ready = parts.filter((p) => p.ready);
   const attention = parts.filter((p) => !p.ready);
   const subject = parts.length === 1 ? parts[0].subject
-    : [ready.length ? `New meal plans: ${ready.map((p) => p.name).join(', ')}` : '', attention.length ? `${attention.length} need your attention` : ''].filter(Boolean).join(' · ');
+    : [ready.length ? `New ${claimed.some((c) => hasClientPage(requests?.find((q) => q.id === c.request_id)?.source)) ? '' : 'Iron BodyFit '}meal plans: ${ready.map((p) => p.name).join(', ')}` : '', attention.length ? `${attention.length} need your attention` : ''].filter(Boolean).join(' · ');
   const hr = '<hr style="border:none;border-top:1px solid #ddd;margin:24px 0">';
   const html = parts.map((p) => p.html).join(hr);
   const text = parts.map((p) => p.text).join('\n\n────────────\n\n');

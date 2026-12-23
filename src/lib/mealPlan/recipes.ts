@@ -6,6 +6,7 @@ import * as z from 'zod/v4';
 import type { Intake } from './intake';
 import type { MealSlot, MealTarget } from './targets';
 import { askClaude, type ClaudeUsage } from './claude';
+import type { Personal } from './personal';
 import { cleanSteps, type RecipeStep } from './steps';
 import { fitPortions, ingredient, type FitResult, type RecipeItem } from './nutrition';
 
@@ -15,7 +16,7 @@ export type Recipe = {
   slot: MealSlot;
   name: string;
   method: string;
-  /** The method, one action at a time, for cook mode. Plans made before steps existed don't have them (steps.ts splits their method). */
+  /** The method, one action at a time, for cook mode. Vitality plans only. */
   steps?: RecipeStep[];
   /** Search words for the stock photo, e.g. "baked salmon with potatoes and green beans" */
   photoQuery: string;
@@ -33,7 +34,7 @@ Rules for every recipe:
 - When a food is excluded (allergy, intolerance or dislike), simply leave it out. Never use or mention "free-from" versions or substitutes — no lactose-free or dairy-free milk, yoghurt or cheese, no plant-based or vegan alternatives, no nut-free spreads, no gluten-free bread. Build the dish from foods that are naturally fine for the client.
 - Cook with butter or ghee (or, if those aren't on the list, coconut oil, avocado oil or beef tallow). Olive oil is used raw only — drizzled or as a dressing, never for frying, roasting or baking. The method must reflect this.
 - Carbohydrates: build meals mainly on potatoes, rice, sweet potatoes and couscous, plus fruit. Avoid wheat, flour and grain products — bread, wraps, tortillas, noodles, crackers, crispbreads, bulgur — wherever possible. Oats, pasta and sourdough are fine occasionally: at most two recipes in the whole plan may use any of oats, pasta, sourdough or other bread, and at most one of those may use oats. If the client's food rules leave no other option, use them anyway.
-- Practical home cooking within the client's cooking time. Write the method as 2–5 short steps in cooking order, one action each, as full sentences, like "Roast the potatoes in ghee at 200°C until golden." then "Grill the chicken until cooked through and serve with the courgette." All steps together stay under 350 characters. Give a step's minutes only when its own text says that number of minutes ("Simmer for 10 minutes." is 10); otherwise minutes is null. Never guess a time just to fill it in.
+- Practical home cooking within the client's cooking time. Short, clear method: 1–3 sentences, like "Roast the potatoes in ghee at 200°C until golden; grill the chicken and serve with the courgette."
 - Natural, appealing dish names, e.g. "Honey Chicken with Potatoes", "Garlic Prawns and Rice". Never name a cuisine or style the client wants to avoid.
 - Within one meal, the four options must be genuinely different dishes: a different main protein or a different carbohydrate and cooking style — not the same dish with one swap.
 - Build around the foods the client already enjoys and eats often.
@@ -43,14 +44,31 @@ Rules for every recipe:
 - photo_query: a short description of the finished plate for a stock-photo search, e.g. "grilled chicken breast with roast potatoes and courgette".
 - Do not mention meal times.`;
 
-function recipeSchema(allowedIds: [string, ...string[]], slots: [MealSlot, ...MealSlot[]], dishes: string[]) {
-  // Left out of the question entirely when they named no dishes of their own (always so for gym plans).
+// Vitality plans have a cook mode, so their method comes as separate steps, and
+// their photos matter more, so the photo search uses the words people tag photos
+// with. Everything else is the gym's text, which must never change from here.
+const GYM_METHOD = 'Short, clear method: 1–3 sentences, like "Roast the potatoes in ghee at 200°C until golden; grill the chicken and serve with the courgette."';
+const GYM_PHOTO = 'a short description of the finished plate for a stock-photo search, e.g. "grilled chicken breast with roast potatoes and courgette".';
+const VITALITY_SYSTEM = SYSTEM
+  .replace('Vitality × Iron BodyFit personalised', 'Vitality personalised')
+  .replace(GYM_METHOD, `Write the method as 2–5 short steps in cooking order, one action each, as full sentences, like "Roast the potatoes in ghee at 200°C until golden." then "Grill the chicken until cooked through and serve with the courgette." All steps together stay under 350 characters. Give a step's minutes only when its own text says that number of minutes ("Simmer for 10 minutes." is 10); otherwise minutes is null. Never guess a time just to fill it in.`)
+  .replace(GYM_PHOTO, '2 to 4 plain words for a stock-photo search, the way people tag photos of this dish, e.g. "chicken curry rice" or "steak potatoes". No brand, spice or cooking detail.');
+
+/** What the recipe writer is told: the gym's text for gym plans, Vitality's own for Vitality plans. */
+export const systemFor = (intake: Pick<Intake, 'personal'>) => (intake.personal ? VITALITY_SYSTEM : SYSTEM);
+
+type MethodShape = { method: z.ZodOptional<z.ZodString>; steps: z.ZodOptional<z.ZodArray<z.ZodObject<{ text: z.ZodString; minutes: z.ZodNullable<z.ZodNumber> }>>> };
+
+function recipeSchema(allowedIds: [string, ...string[]], slots: [MealSlot, ...MealSlot[]], personal: Personal | undefined) {
+  const dishes = personal?.dishes ?? [];
+  // Gym plans get one method paragraph. Vitality plans get steps, and the dish of their own a recipe is built on when they named any.
+  const method = (personal ? { steps: z.array(z.object({ text: z.string(), minutes: z.number().int().nullable() })) } : { method: z.string() }) as unknown as MethodShape;
   const basedOn = (dishes.length ? { based_on: z.enum(dishes as [string, ...string[]]).nullable() } : {}) as unknown as { based_on: z.ZodOptional<z.ZodNullable<z.ZodString>> };
   return z.object({
     recipes: z.array(z.object({
       slot: z.enum(slots),
       name: z.string(),
-      steps: z.array(z.object({ text: z.string(), minutes: z.number().int().nullable() })),
+      ...method,
       photo_query: z.string(),
       ...basedOn,
       ingredients: z.array(z.object({
@@ -79,9 +97,9 @@ function toRecipe(p: Proposed, meal: MealTarget): Recipe {
   }
   const fit = fitPortions(items, { kcal: meal.kcal, protein: meal.protein });
   const byWeight = (role: string) => fit.items.filter((i) => i.role === role).sort((a, b) => b.grams - a.grams)[0]?.ingredientId ?? null;
-  // The PDF and the checks read the method; it's the same steps in one paragraph, so the two can't differ.
-  const steps = cleanSteps(p.steps);
-  return { slot: p.slot, name: p.name.trim(), method: steps.map((s) => s.text).join(' '), steps, photoQuery: p.photo_query.trim(), ...(p.based_on ? { basedOn: p.based_on } : {}), mainProteinId: byWeight('protein') ?? '', mainCarbId: byWeight('carb'), fit };
+  // The checks read the method; for a Vitality plan it's the same steps in one paragraph, so the two can't differ.
+  const steps = p.steps ? cleanSteps(p.steps) : null;
+  return { slot: p.slot, name: p.name.trim(), method: steps ? steps.map((s) => s.text).join(' ') : (p.method ?? '').trim(), ...(steps ? { steps } : {}), photoQuery: p.photo_query.trim(), ...(p.based_on ? { basedOn: p.based_on } : {}), mainProteinId: byWeight('protein') ?? '', mainCarbId: byWeight('carb'), fit };
 }
 
 /** Vitality plans: write for this one person, from their own answers. */
@@ -123,7 +141,7 @@ function clientBrief(intake: Intake, meals: MealTarget[]): string {
 function setup(intake: Intake, meals: MealTarget[]) {
   const allowedIds = intake.allowed.map((i) => i.id) as [string, ...string[]];
   const slots = meals.map((m) => m.slot) as [MealSlot, ...MealSlot[]];
-  return { slots, schema: recipeSchema(allowedIds, slots, intake.personal?.dishes ?? []), mealBySlot: new Map(meals.map((m) => [m.slot, m])), brief: clientBrief(intake, meals) };
+  return { slots, schema: recipeSchema(allowedIds, slots, intake.personal), mealBySlot: new Map(meals.map((m) => [m.slot, m])), brief: clientBrief(intake, meals) };
 }
 
 const sortBySlot = (recipes: Recipe[], slots: MealSlot[]) => {
@@ -139,7 +157,7 @@ export function missingOptions(recipes: Recipe[], meals: MealTarget[]): { slot: 
 /** First pass: OPTIONS_PER_MEAL recipes for each meal, portions fitted. */
 export async function proposeRecipes(intake: Intake, meals: MealTarget[]): Promise<{ recipes: Recipe[]; usage: ClaudeUsage }> {
   const { slots, schema, mealBySlot, brief } = setup(intake, meals);
-  const first = await askClaude({ system: SYSTEM, prompt: brief, schema, effort: 'medium', maxTokens: 24000 });
+  const first = await askClaude({ system: systemFor(intake), prompt: brief, schema, effort: 'medium', maxTokens: 24000 });
   const kept: Recipe[] = [];
   for (const slot of slots) {
     for (const p of first.data.recipes.filter((r) => r.slot === slot).slice(0, OPTIONS_PER_MEAL)) kept.push(toRecipe(p, mealBySlot.get(slot)!));
@@ -161,7 +179,7 @@ export async function repairRecipes(intake: Intake, meals: MealTarget[], current
   const keptNames = kept.filter((r) => r.fit.ok).map((r) => `${r.slot}: ${r.name}`);
   const why = failed.map((r) => `- "${r.name}" (${r.slot}) reached ${Math.round(r.fit.nutrition.exact.kcal)} kcal against ${mealBySlot.get(r.slot)!.kcal} kcal${r.fit.notes.length ? ` — ${r.fit.notes.join('; ')}` : ''}`);
   const repair = await askClaude({
-    system: SYSTEM,
+    system: systemFor(intake),
     prompt: `${brief}\n\nAlready accepted (don't repeat these dishes):\n${keptNames.join('\n') || 'none'}\n\n${why.length ? `These recipes couldn't reach their calories within realistic portions and are being replaced:\n${why.join('\n')}\n\n` : ''}Write only these replacements: ${missing.map((m) => `${m.n} × ${m.slot}`).join(', ')}.`,
     schema, effort: 'medium', maxTokens: 16000,
   });

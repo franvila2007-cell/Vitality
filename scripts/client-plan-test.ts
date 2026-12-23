@@ -4,7 +4,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { createAdminClient } from '../src/lib/supabase/admin';
 import { hasClientPage } from '../src/lib/mealPlan/brands';
 import { fitPortions, type RecipeItem } from '../src/lib/mealPlan/nutrition';
-import type { Recipe } from '../src/lib/mealPlan/recipes';
+import { createHash } from 'node:crypto';
+import { systemFor, type Recipe } from '../src/lib/mealPlan/recipes';
 import { mealsLeftOut, personalFrom } from '../src/lib/mealPlan/personal';
 import { cleanSteps, splitMethod, stepsOf } from '../src/lib/mealPlan/steps';
 import { calculateTargets, type MealSlot } from '../src/lib/mealPlan/targets';
@@ -80,6 +81,11 @@ async function main() {
   const forThem = buildClientPlan({ planId: 'x', today: '2026-12-22', saved: [], training: null, state: { ...own, intake: { ...own.intake, personal: mine, rules: { ...own.intake.rules, preferredIngredientIds: ['cod', 'potatoes'] } } } as never });
   check('each dish says why it is theirs', forThem.recipes[0].why === 'Your chicken stir-fry, made to fit your plan.' && forThem.recipes[1].why === 'Picked because you like cod.', forThem.recipes.slice(0, 2).map((r) => r.why));
   check('likes and training time reach the page, the brief does not', forThem.likes[0] === 'potatoes' && forThem.usualTraining === 'morning' && !/beginner|misses pizza|secret/.test(JSON.stringify(forThem)));
+
+  // Iron BodyFit plans are written with exactly the text they always had. If this fails, a Vitality change has leaked into gym plans.
+  check('gym recipe instructions are untouched', createHash('sha256').update(systemFor({})).digest('hex').startsWith('a550186bf65305af'));
+  const vit = systemFor({ personal: mine });
+  check('Vitality plans get their own instructions', /2–5 short steps/.test(vit) && /2 to 4 plain words/.test(vit) && !/Iron BodyFit|1–3 sentences/.test(vit));
 
   // ── the link ────────────────────────────────────────────────────────────
   for (const r of ['reqA', 'reqB', 'reqC', 'reqD', 'reqE']) await turnLinkOn(admin, r);

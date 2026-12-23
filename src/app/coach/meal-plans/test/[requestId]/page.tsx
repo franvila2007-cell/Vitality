@@ -16,7 +16,7 @@ export default async function MealPlanTestPage({ params }: { params: Promise<{ r
   const { requestId } = await params;
   const supabase = await createClient();
   const [{ data: request }, { data: plan }] = await Promise.all([
-    supabase.from('meal_plan_requests').select('id, full_name').eq('id', requestId).maybeSingle(),
+    supabase.from('meal_plan_requests').select('id, full_name, source').eq('id', requestId).maybeSingle(),
     supabase.from('meal_plans').select('*').eq('request_id', requestId).order('version', { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!request) notFound();
@@ -36,7 +36,7 @@ export default async function MealPlanTestPage({ params }: { params: Promise<{ r
         </p>
       </div>
 
-      <MealPlanBuildRunner requestId={requestId} autoStart={plan?.status === 'building'} hasPlan={!!finished} />
+      <MealPlanBuildRunner requestId={requestId} autoStart={plan?.status === 'building'} hasPlan={!!finished} label={request.source === 'vitality' ? 'Make the plan' : undefined} />
 
       {plan?.status === 'failed' && <p className="text-sm text-status-bad-text">The build failed: {plan.last_error}</p>}
 
