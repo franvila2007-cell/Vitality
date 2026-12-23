@@ -107,21 +107,48 @@ Never pick a photo that shows food the client can't eat, has text, logos or wate
 
 type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 
+/**
+ * Vitality plans only (`sturdy`); gym plans download exactly as they always have.
+ * The stock site answers 429 when several photos are asked for at once, so wait and ask again.
+ */
+async function fetchPhoto(url: string, ms: number, sturdy: boolean): Promise<Response> {
+  const get = () => fetch(url, { signal: AbortSignal.timeout(ms) });
+  let res = await get();
+  if (!sturdy) return res;
+  for (const wait of [2000, 5000, 10_000]) {
+    if (res.status !== 429 && res.status < 500) break;
+    await new Promise((done) => setTimeout(done, wait + Math.random() * 1000));
+    res = await get();
+  }
+  return res;
+}
+
+/** What the file really is, from its first bytes: the stock site labels some JPEGs as PNG, which Claude refuses. */
+export function imageTypeOf(b: Uint8Array): ImageType | null {
+  const text = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && text(1, 4) === 'PNG') return 'image/png';
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp';
+  if (text(0, 4) === 'GIF8') return 'image/gif';
+  return null;
+}
+
 /** Downloads a small preview to show Claude (stock sites block Claude fetching URLs itself). */
-async function previewData(c: Candidate): Promise<{ media_type: ImageType; data: string } | null> {
+async function previewData(c: Candidate, sturdy: boolean): Promise<{ media_type: ImageType; data: string } | null> {
   try {
-    const res = await fetch(c.preview, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetchPhoto(c.preview, 10_000, sturdy);
     const type = (res.headers.get('content-type') ?? '').split(';')[0] as ImageType;
     if (!res.ok || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)) return null;
-    return { media_type: type, data: Buffer.from(await res.arrayBuffer()).toString('base64') };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return { media_type: (sturdy && imageTypeOf(bytes)) || type, data: bytes.toString('base64') };
   } catch {
     return null;
   }
 }
 
-async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules): Promise<{ index: number; usage: ClaudeUsage | null; candidates: Candidate[] }> {
+async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules, sturdy: boolean): Promise<{ index: number; usage: ClaudeUsage | null; candidates: Candidate[] }> {
   const avoid = [...rules.excludedTags, ...rules.excludedTerms].join(', ') || 'nothing';
-  const loaded = await Promise.all(all.map(previewData));
+  const loaded = await Promise.all(all.map((c) => previewData(c, sturdy)));
   const candidates = all.filter((_, i) => loaded[i]);
   const images = loaded.filter((x): x is NonNullable<typeof x> => !!x);
   if (!candidates.length) return { index: -1, usage: null, candidates };
@@ -139,8 +166,8 @@ async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules): Promise
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
-async function storePhoto(admin: Admin, planId: string, r: Recipe, c: Candidate): Promise<string> {
-  const res = await fetch(c.full, { signal: AbortSignal.timeout(20_000) });
+async function storePhoto(admin: Admin, planId: string, r: Recipe, c: Candidate, sturdy = false): Promise<string> {
+  const res = await fetchPhoto(c.full, 20_000, sturdy);
   if (!res.ok) throw new Error(`Couldn't download photo ${c.source} ${c.id} (${res.status})`);
   const type = res.headers.get('content-type') ?? 'image/jpeg';
   if (!type.startsWith('image/')) throw new Error(`Photo ${c.source} ${c.id} is not an image`);
@@ -176,8 +203,8 @@ List the foods you can actually see. Then answer:
  * when it's the right kind of dish (fine to use, flagged for a glance),
  * 'wrong' when it must not be used.
  */
-export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[], rules?: FoodRules): Promise<PhotoGrade> {
-  const img = await previewData(c);
+export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[], rules?: FoodRules, sturdy = false): Promise<PhotoGrade> {
+  const img = await previewData(c, sturdy);
   if (!img) return 'wrong';
   const avoid = rules ? [...rules.excludedTags, ...rules.excludedTerms].join(', ') || 'nothing' : 'nothing';
   const name = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.name ?? id) : 'none');
@@ -214,8 +241,9 @@ export type PhotoSearch = { photo: ChosenPhoto | null; options: PhotoOption[] };
  * other photos it looked at as alternatives for the review screen. When no
  * exact photo exists it falls back to the closest usable one (match: 'close');
  * photo is null only when nothing usable was found at all.
+ * `sturdy` (Vitality plans): retries refused downloads, and one failing photo or search never loses the others.
  */
-export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: FoodRules, usage: ClaudeUsage[]): Promise<PhotoSearch> {
+export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: FoodRules, usage: ClaudeUsage[], sturdy = false): Promise<PhotoSearch> {
   const lib = await libraryFor(admin, r);
   const options: PhotoOption[] = [];
   const addOptions = (cs: Candidate[]) => {
@@ -230,20 +258,25 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
 
   const seen = new Set<string>(lib.blocked);
   let close: Candidate | null = null;
+  // For a gym plan any error ends the search, as before. For a Vitality plan it's logged and the search goes on.
+  const orElse = <T,>(work: Promise<T>, fallback: T): Promise<T> => (sturdy
+    ? work.catch((err) => { console.error('meal plan photo step failed', { planId, recipe: r.name, message: err instanceof Error ? err.message : String(err) }); return fallback; })
+    : work);
   for (const q of queriesFor(r)) {
-    const found = [...(await searchPexels(q).catch(() => [])), ...(await searchPixabay(q))];
+    const found = [...(await searchPexels(q).catch(() => [])), ...(await orElse(searchPixabay(q), []))];
     let candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, 8);
     candidates.forEach((c) => seen.add(`${c.source}${c.id}`));
     addOptions(candidates);
     // Up to two picks per search: if the first fails the strict look, pick again without it.
     for (let attempt = 0; attempt < 2 && candidates.length; attempt++) {
-      const pick = await pickPhoto(r, candidates, rules);
+      const pick = await orElse(pickPhoto(r, candidates, rules, sturdy), { index: -1, usage: null, candidates });
       if (pick.usage) usage.push(pick.usage);
       if (pick.index < 0) break;
       const c = pick.candidates[pick.index];
-      const grade = await verifyPhoto(r, c, usage, rules);
+      const grade = await orElse(verifyPhoto(r, c, usage, rules, sturdy), 'wrong' as PhotoGrade);
       if (grade === 'exact') {
-        return { photo: { url: await storePhoto(admin, planId, r, c), source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer }, options };
+        const url = await orElse<string | null>(storePhoto(admin, planId, r, c, sturdy), null);
+        if (url) return { photo: { url, source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer }, options };
       }
       if (grade === 'close') close ??= c;
       candidates = pick.candidates.filter((x) => x !== c);
@@ -252,7 +285,8 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
   // No exact photo anywhere: use the closest one (flagged on the review screen),
   // or one the coach approved for a dish with the same protein + carb.
   if (close) {
-    return { photo: { url: await storePhoto(admin, planId, r, close), source: close.source, sourceId: close.id, pageUrl: close.pageUrl, photographer: close.photographer, match: 'close' }, options };
+    const url = await orElse<string | null>(storePhoto(admin, planId, r, close, sturdy), null);
+    if (url) return { photo: { url, source: close.source, sourceId: close.id, pageUrl: close.pageUrl, photographer: close.photographer, match: 'close' }, options };
   }
   const similar = lib.approvedSimilar[0];
   if (similar) {

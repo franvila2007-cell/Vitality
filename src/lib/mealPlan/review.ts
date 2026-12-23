@@ -105,7 +105,7 @@ export async function swapRecipe(admin: Admin, planId: string, recipeName: strin
   next[next.indexOf(r)] = added[0];
   const newRecipe = added[0];
   const usage = [...(state.usage ?? [])];
-  const found = await findPhoto(admin, planId, newRecipe, intake.rules, usage).catch(() => ({ photo: null, options: [] }));
+  const found = await findPhoto(admin, planId, newRecipe, intake.rules, usage, !!intake.personal).catch(() => ({ photo: null, options: [] }));
   const photos = { ...state.photos };
   const photoOptions = { ...state.photoOptions };
   delete photos[r.name];
@@ -125,7 +125,7 @@ export async function refindPhotos(admin: Admin, planId: string): Promise<Issue[
   const photoOptions = { ...state.photoOptions };
   for (let i = 0; i < todo.length; i += 3) {
     const batch = todo.slice(i, i + 3);
-    const found = await Promise.all(batch.map((r) => findPhoto(admin, planId, r, intake.rules, usage).catch(() => null)));
+    const found = await Promise.all(batch.map((r) => findPhoto(admin, planId, r, intake.rules, usage, !!intake.personal).catch(() => null)));
     batch.forEach((r, n) => {
       const f = found[n];
       if (!f) return;

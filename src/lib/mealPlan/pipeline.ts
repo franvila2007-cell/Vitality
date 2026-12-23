@@ -81,7 +81,7 @@ export async function runStage(stage: Stage, state: PlanState, answers: Answers,
         if (ctx.deadline && Date.now() > ctx.deadline - 90_000) break;
         const batch = todo.slice(i, i + PHOTO_CONCURRENCY);
         // No photo passed (or the search errored) → the coach picks one on the review screen.
-        const found = await Promise.all(batch.map((r) => findPhoto(ctx.admin!, ctx.planId!, r, state.intake!.rules, usage).catch((err) => {
+        const found = await Promise.all(batch.map((r) => findPhoto(ctx.admin!, ctx.planId!, r, state.intake!.rules, usage, !!state.intake!.personal).catch((err) => {
           console.error('meal plan photo failed', { planId: ctx.planId, recipe: r.name, message: err instanceof Error ? err.message : String(err) });
           return { photo: null, options: [] };
         })));

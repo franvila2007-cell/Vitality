@@ -52,7 +52,8 @@ const GYM_PHOTO = 'a short description of the finished plate for a stock-photo s
 const VITALITY_SYSTEM = SYSTEM
   .replace('Vitality × Iron BodyFit personalised', 'Vitality personalised')
   .replace(GYM_METHOD, `Write the method as 2–5 short steps in cooking order, one action each, as full sentences, like "Roast the potatoes in ghee at 200°C until golden." then "Grill the chicken until cooked through and serve with the courgette." All steps together stay under 350 characters. Give a step's minutes only when its own text says that number of minutes ("Simmer for 10 minutes." is 10); otherwise minutes is null. Never guess a time just to fill it in.`)
-  .replace(GYM_PHOTO, '2 to 4 plain words for a stock-photo search, the way people tag photos of this dish, e.g. "chicken curry rice" or "steak potatoes". No brand, spice or cooking detail.');
+  .replace(GYM_PHOTO, '2 to 4 plain words for a stock-photo search, the way people tag photos of this dish, e.g. "chicken curry rice" or "steak potatoes". No brand, spice or cooking detail.')
+  .replace('- Do not mention meal times.', '- Name a yoghurt or cheese dish so that no nut or grain comes right before that word: "Strawberry Yoghurt Bowl with Almonds", never "Almond Yoghurt Bowl" (that is a dairy substitute).\n- Do not mention meal times.');
 
 /** What the recipe writer is told: the gym's text for gym plans, Vitality's own for Vitality plans. */
 export const systemFor = (intake: Pick<Intake, 'personal'>) => (intake.personal ? VITALITY_SYSTEM : SYSTEM);
