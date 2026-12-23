@@ -25,8 +25,12 @@ export function recipeKeys(recipes: Recipe[]): string[] {
   });
 }
 
-/** "Tinned tuna, drained" → "tinned tuna"; "Greek yoghurt, 0%" keeps its capital; "cod fillet" → "cod". */
-const plain = (name: string) => name.split(',')[0].trim().replace(/ fillets?$/, '').replace(/^(?!Greek)[A-Z]/, (c) => c.toLowerCase());
+/** A food the way a person says it, not the way a kitchen scale needs it: "white rice (dry)" → "rice", "plain 0% Greek yoghurt" → "Greek yoghurt", "cod fillet" → "cod". */
+export const plain = (name: string) => name
+  .replace(/\s*\([^)]*\)/g, '').split(',')[0]
+  .replace(/\b(plain|boneless|skinless|peeled|tinned|frozen|fresh|ground|lean|soft|pure|extra virgin|(full|low|part)-(fat|skim)|semi-skimmed|rolled|white(?= rice)|in (water|olive oil))\b/gi, '')
+  .replace(/\d+([–-]\d+)?%( fat)?/g, '').replace(/ fillets?$/, '')
+  .replace(/\s+/g, ' ').trim();
 
 /** The foods they like in a recipe, the main ones first. */
 function likedIn(r: Recipe, liked: Set<string>): string[] {
@@ -43,12 +47,16 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   const nameOf = (id: string) => plain(INGREDIENT_BY_ID.get(id)!.name);
   const why = (r: Recipe) => {
     if (r.basedOn) return `Your ${r.basedOn}, made to fit your plan.`;
-    const [food] = likedIn(r, liked);
+    // The protein they like, then a liked food the dish is named after (smoked salmon for someone who likes salmon), then the rest.
+    const inDish = likedIn(r, liked);
+    const inName = [...liked].find((id) => id !== r.mainCarbId && r.name.toLowerCase().includes(nameOf(id).toLowerCase()));
+    const food = inDish[0] === r.mainProteinId ? inDish[0] : (inName ?? inDish[0]);
     return food ? `Picked because you like ${nameOf(food)}.` : null;
   };
   const uses = new Map<string, number>();
-  for (const r of state.recipes!) likedIn(r, liked).forEach((id) => uses.set(id, (uses.get(id) ?? 0) + (id === r.mainProteinId || id === r.mainCarbId ? 2 : 1)));
-  const likes = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => nameOf(id));
+  // Counted by everyday name, so three kinds of Greek yoghurt are one food. What the dish is built on counts most.
+  for (const r of state.recipes!) new Set(likedIn(r, liked).map((id) => (id === r.mainProteinId ? `3${nameOf(id)}` : `1${nameOf(id)}`))).forEach((x) => uses.set(x.slice(1), (uses.get(x.slice(1)) ?? 0) + Number(x[0])));
+  const likes = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name);
 
   const recipes: ClientRecipe[] = state.recipes!.map((r, i) => {
     const d = r.fit.nutrition.display;

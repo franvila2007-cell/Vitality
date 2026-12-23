@@ -5,6 +5,7 @@ import type { createAdminClient } from '../src/lib/supabase/admin';
 import { hasClientPage } from '../src/lib/mealPlan/brands';
 import { fitPortions, type RecipeItem } from '../src/lib/mealPlan/nutrition';
 import { createHash } from 'node:crypto';
+import { plain } from '../src/lib/clientPlan/view';
 import { systemFor, type Recipe } from '../src/lib/mealPlan/recipes';
 import { mealsLeftOut, personalFrom } from '../src/lib/mealPlan/personal';
 import { cleanSteps, splitMethod, stepsOf } from '../src/lib/mealPlan/steps';
@@ -82,6 +83,7 @@ async function main() {
   check('each dish says why it is theirs', forThem.recipes[0].why === 'Your chicken stir-fry, made to fit your plan.' && forThem.recipes[1].why === 'Picked because you like cod.', forThem.recipes.slice(0, 2).map((r) => r.why));
   check('likes and training time reach the page, the brief does not', forThem.likes[0] === 'potatoes' && forThem.usualTraining === 'morning' && !/beginner|misses pizza|secret/.test(JSON.stringify(forThem)));
 
+  check('foods are said the way people say them', [['white rice (dry)', 'rice'], ['plain 0% Greek yoghurt', 'Greek yoghurt'], ['tinned tuna in water (drained)', 'tuna'], ['cod fillet', 'cod'], ['Medjool dates (stoned)', 'Medjool dates']].every(([a, b]) => plain(a) === b));
   // Iron BodyFit plans are written with exactly the text they always had. If this fails, a Vitality change has leaked into gym plans.
   check('gym recipe instructions are untouched', createHash('sha256').update(systemFor({})).digest('hex').startsWith('a550186bf65305af'));
   const vit = systemFor({ personal: mine });

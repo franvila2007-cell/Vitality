@@ -4,11 +4,12 @@ import styles from './plan.module.css';
 
 /** The first thing a client sees, once per phone. Same look as the top of our website. */
 export default function Welcome({ plan, onStart }: { plan: ClientPlan; onStart: () => void }) {
-  const dinners = plan.recipes.filter((r) => r.photo);
-  const cover = dinners[dinners.length - 1] ?? null;
+  // The last dish of their own if there is one (dinners come last), else the last dinner.
+  const withPhoto = plan.recipes.filter((r) => r.photo);
+  const cover = withPhoto.findLast((r) => r.why?.startsWith('Your ')) ?? withPhoto.at(-1) ?? null;
   return (
     <main className={styles.welcome}>
-      <div className={styles.cover}><Photo recipe={cover} first sizes="100vw" /></div>
+      <div className={styles.cover}><Photo recipe={cover} first sizes="max(100vw, 105vh)" /></div>
       <Logo />
       <div>
         <p className={styles.badge}>Made for you, by your Vitality coach</p>

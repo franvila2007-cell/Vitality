@@ -182,11 +182,13 @@ html:has(.sheet[open]) { overflow: hidden; }
 .page .cookActs .cookNext { background: var(--aqua); }
 
 .welcome { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 100dvh; padding: calc(18px + env(safe-area-inset-top)) max(20px, calc(50vw - 560px)) calc(28px + env(safe-area-inset-bottom)); color: #ffffff; }
-.welcome .cover::after { background: linear-gradient(rgb(8 28 30 / 0.5), rgb(8 28 30 / 0.22) 30%, rgb(8 28 30 / 0.93) 72%); }
+.welcome .cover { background: #081c1e; }
+.welcome .cover img { bottom: auto !important; height: 64% !important; }
+.welcome .cover::after { background: linear-gradient(rgb(8 28 30 / 0.45), rgb(8 28 30 / 0.08) 22%, rgb(8 28 30 / 0.5) 42%, #081c1e 63%); }
 .welcome .cover img { animation: drift 14s ease-out both; }
 .welcome .logo { color: #ffffff; }
 .welcome > div:last-child { animation: settle 0.7s; }
-.badge { display: inline-flex; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 99px; border: 1px solid rgb(255 255 255 / 0.3); background: rgb(255 255 255 / 0.16); font-size: 14px; font-weight: 600; }
+.badge { display: inline-flex; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 99px; border: 1px solid rgb(255 255 255 / 0.3); background: rgb(8 28 30 / 0.55); font-size: 14px; font-weight: 600; }
 .badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--aqua); }
 .page .welcome h1 { margin-top: 18px; max-width: 11ch; font-size: clamp(46px, 13.4vw, 84px); line-height: 1; letter-spacing: -0.045em; }
 .badge + h1 + p { margin-top: 16px; max-width: 34ch; font-size: 18px; color: rgb(255 255 255 / 0.88); }
