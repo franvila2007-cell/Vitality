@@ -147,7 +147,7 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
                     {sent
                       ? <span className="font-medium text-status-good-text">✓ Plan sent</span>
                       : made
-                        ? <span className="font-medium text-status-warn-text">{plan?.drafted_at ? 'In a Gmail draft — not sent yet' : plan?.approved_at ? 'Ticked — goes in Tuesday’s draft' : plan?.gamma_url ? 'Plan ready — not sent yet' : 'Plan made — needs your tick'}</span>
+                        ? <span className="font-medium text-status-warn-text">{plan?.drafted_at ? 'In a Gmail draft — not sent yet' : plan?.approved_at ? (source === 'vitality' ? 'Approved — send them their link' : 'Ticked — goes in Tuesday’s draft') : plan?.gamma_url ? 'Plan ready — not sent yet' : 'Plan made — needs your tick'}</span>
                         : <span className="font-medium text-status-bad-text">Plan not made yet</span>}
                   </div>
                   <div className="text-2xs text-neutral-400 truncate">
@@ -167,6 +167,7 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
                   {clientId && <Link href={`/coach/clients/${clientId}`} className="font-medium text-brand-dark hover:underline">Open their client page →</Link>}
                   {plan && !plan.gamma_url && madePlan(plan) && <Link href={`/coach/meal-plans/review/${plan.id}`} className="font-medium text-brand-dark hover:underline">Review their meal plan →</Link>}
                   {plan?.gamma_url && <a href={plan.gamma_url} target="_blank" rel="noreferrer" className="font-medium text-brand-dark hover:underline">Open their meal plan in Gamma →</a>}
+                  {source === 'vitality' && !planForm && !sent && <Link href={`/coach/meal-plans/test/${r.id}`} className="font-medium text-brand-dark hover:underline">Make their plan →</Link>}
                   {planForm && <Link href={`/coach/meal-plans/test/${planForm.id}`} className="text-neutral-500 hover:underline">Plan details</Link>}
                 </div>
                 {forms.length > 1 && (

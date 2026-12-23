@@ -2,15 +2,15 @@
 // Made-up plans in an in-memory database; nothing live is read or written.
 import { createClient } from '@supabase/supabase-js';
 import type { createAdminClient } from '../src/lib/supabase/admin';
-import { planBrand, PLAN_BRANDS } from '../src/lib/mealPlan/brands';
+import { hasClientPage } from '../src/lib/mealPlan/brands';
 import { fitPortions, type RecipeItem } from '../src/lib/mealPlan/nutrition';
 import type { Recipe } from '../src/lib/mealPlan/recipes';
+import { mealsLeftOut, personalFrom } from '../src/lib/mealPlan/personal';
 import { cleanSteps, splitMethod, stepsOf } from '../src/lib/mealPlan/steps';
 import { calculateTargets, type MealSlot } from '../src/lib/mealPlan/targets';
 import { dayTotals, EATING_OUT } from '../src/lib/clientPlan/plan';
 import { activeLinkPath, openPlan, PlanSaveError, savePlanAction, turnLinkOff, turnLinkOn } from '../src/lib/clientPlan/server';
-import { contrast, themeVars } from '../src/lib/clientPlan/theme';
-import { recipeKeys } from '../src/lib/clientPlan/view';
+import { buildClientPlan, recipeKeys } from '../src/lib/clientPlan/view';
 import { fillWeek, maltaToday, mondayOf, plusDays, weekday } from '../src/lib/clientPlan/week';
 import { fakeFetch, type FakeDb } from './client-plan-fake-db';
 
@@ -31,11 +31,12 @@ function planState(meals: 2 | 3, seed: number) {
 }
 const db: FakeDb = {
   meal_plan_links: [], meal_plan_client_meals: [],
-  meal_plan_requests: [{ id: 'reqA', source: 'ironbodyfit' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }],
+  meal_plan_requests: [{ id: 'reqA', source: 'vitality' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }, { id: 'reqE', source: 'ironbodyfit' }],
   meal_plans: [
     { id: 'planA', request_id: 'reqA', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(3, 1) },
     { id: 'planB', request_id: 'reqB', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(2, 2) },
     { id: 'planC', request_id: 'reqC', version: 1, status: 'ready', approved_at: null, state: planState(2, 3) },
+    { id: 'planE', request_id: 'reqE', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(2, 3) },
     { id: 'planD', request_id: 'reqD', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(2, 3) },
   ],
 };
@@ -66,17 +67,22 @@ async function main() {
   check('no steps saved: falls back to the method', stepsOf({ method: 'A. B.' }).length === 2);
 
   // ── brands ──────────────────────────────────────────────────────────────
-  check('partner flag set for the gym only', PLAN_BRANDS.ironbodyfit.partner && !PLAN_BRANDS.vitality.partner);
-  let threw = false; try { planBrand('unknown_gym'); } catch { threw = true; }
-  check('unknown source never falls back to Vitality', threw);
-  for (const c of ['#e3173e', '#ffe600', '#111111', '#ffffff', '#00a651', '#7a7a7a', '#ff8a00', '#1b3fae']) {
-    const v = themeVars(c);
-    const min = Math.min(contrast(v['--l-a'], v['--l-on']), contrast(v['--l-b'], v['--l-on']), contrast(v['--d-a'], v['--d-on']), contrast(v['--l-ink'], '#ffffff'), contrast(v['--d-ink'], '#0f1213'), contrast(v['--pop'], v['--on-pop']));
-    check(`text readable on ${c}`, min >= 4.5, min);
-  }
+  check('private page is for Vitality plans only', hasClientPage('vitality') && !hasClientPage('ironbodyfit') && !hasClientPage('unknown_gym') && !hasClientPage(null));
+
+  // ── made for them ───────────────────────────────────────────────────────
+  const answers = { training_days: '4', training_time: 'Early morning', cooking_confidence: '2', diet: ['Vegetarian'], meals_wanted: ['Breakfast', 'Dinner', 'Dessert'], allergies_detail: 'secret-allergy', conditions_detail: 'secret-medical', medications_detail: 'secret-pill', weight: '91.7' };
+  const mine = personalFrom(answers, { dishes: ['chicken stir-fry'], wishes: ['misses pizza'] });
+  check('the brief carries their answers, never health ones', /4 days a week, early morning/.test(mine.brief.join()) && /beginner/.test(mine.brief.join()) && /misses pizza/.test(mine.brief.join()) && !/secret|91\.7/.test(JSON.stringify(mine)), mine);
+  check('confidence 1 to 10 covers every step', ['1', '10'].every((n) => /In the kitchen/.test(personalFrom({ cooking_confidence: n }, { dishes: [], wishes: [] }).brief.join())));
+  check('meals the plan can’t include are flagged', mealsLeftOut(answers, 2).join() === 'Breakfast,Dessert' && mealsLeftOut(answers, 3).join() === 'Dessert');
+  const own = planState(2, 5);
+  own.recipes[0].basedOn = 'chicken stir-fry';
+  const forThem = buildClientPlan({ planId: 'x', today: '2026-12-22', saved: [], training: null, state: { ...own, intake: { ...own.intake, personal: mine, rules: { ...own.intake.rules, preferredIngredientIds: ['cod', 'potatoes'] } } } as never });
+  check('each dish says why it is theirs', forThem.recipes[0].why === 'Your chicken stir-fry, made to fit your plan.' && forThem.recipes[1].why === 'Picked because you like cod.', forThem.recipes.slice(0, 2).map((r) => r.why));
+  check('likes and training time reach the page, the brief does not', forThem.likes[0] === 'potatoes' && forThem.usualTraining === 'morning' && !/beginner|misses pizza|secret/.test(JSON.stringify(forThem)));
 
   // ── the link ────────────────────────────────────────────────────────────
-  for (const r of ['reqA', 'reqB', 'reqC', 'reqD']) await turnLinkOn(admin, r);
+  for (const r of ['reqA', 'reqB', 'reqC', 'reqD', 'reqE']) await turnLinkOn(admin, r);
   const [a, b, c] = [await tokenOf('reqA'), await tokenOf('reqB'), await tokenOf('reqC')];
   const now = new Date('2026-12-22T09:00:00Z'); // a Tuesday
   check('tokens are long and different', a.length === 43 && a !== b);
@@ -87,7 +93,7 @@ async function main() {
   const A = (await openPlan(admin, a, now))!;
   const B = (await openPlan(admin, b, now))!;
   check('3-meal and 2-meal plans open', A.plan.slots.length === 3 && B.plan.slots.length === 2 && A.plan.days.length === 14);
-  check('gym plan carries the gym brand', A.plan.brand.key === 'ironbodyfit' && B.plan.brand.key === 'vitality');
+  check('gym and unknown plans never open here', !(await openPlan(admin, await tokenOf('reqE'), now)) && !(await openPlan(admin, await tokenOf('reqD'), now)));
   const sent = JSON.stringify(A.plan);
   check('nothing private is sent to the browser', !/secret|91\.7|187|weightKg|heightCm|peanut|email|flags|rules|planA|reqA/i.test(sent), sent.match(/secret|91\.7|187|weightKg|heightCm|peanut|email|flags|rules|planA|reqA/i)?.[0]);
 

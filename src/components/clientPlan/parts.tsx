@@ -8,17 +8,56 @@ import styles from './plan.module.css';
 export const num = (n: number) => n.toLocaleString('en-GB');
 export const amount = (g: number | null) => (g === null ? 'a little' : g >= 1000 ? `${Number((g / 1000).toFixed(2))} kg` : `${num(Math.round(g))} g`);
 
-export const Tick = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M5.5 12.5l4.3 4.3L18.5 8" /></svg>;
-const Cross = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>;
-export const CloseButton = ({ onClick }: { onClick: () => void }) => <button className={styles.close} aria-label="Close" onClick={onClick}><Cross /></button>;
+const ICONS = {
+  tick: 'M5.5 12.5l4.3 4.3L18.5 8',
+  cross: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+  left: 'M14.5 6l-6 6 6 6',
+  right: 'M9.5 6l6 6-6 6',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  heart: 'M12 19.5S4.5 15 4.5 9.6A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.2C19.5 15 12 19.5 12 19.5z',
+};
+export const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden><path d={ICONS[name]} /></svg>;
+export const CloseButton = ({ onClick }: { onClick: () => void }) => <button className={styles.close} aria-label="Close" onClick={onClick}><Icon name="cross" /></button>;
 
-/** The approved photo of a dish, or a plain tile when eating out. Fills its (positioned) parent. */
+export const Logo = () => (
+  <span className={styles.logo}>
+    <Image src="/vitality-logo.png" alt="" width={389} height={309} unoptimized loading="eager" />Vitality
+  </span>
+);
+
+/** The website's two-tone headline: the main food in black, the rest in aqua. */
+export function DishName({ name }: { name: string }) {
+  const cut = name.search(/ (with|and|in|on) /);
+  return cut < 0 ? <>{name}</> : <>{name.slice(0, cut)}<em>{name.slice(cut)}</em></>;
+}
+
+/** The approved photo of a dish, or a plain fill when there is none. Fills its (positioned) parent. */
 export function Photo({ recipe, sizes, first, alt = '' }: { recipe: ClientRecipe | null; sizes: string; first?: boolean; alt?: string }) {
   // If resizing the photo ever fails, show the stored file as it is.
   const [raw, setRaw] = useState(false);
   if (!recipe) return <span className={styles.out}>Eating out</span>;
   if (!recipe.photo) return <span className={styles.out} />;
-  return <Image src={recipe.photo} alt={alt} fill sizes={sizes} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'auto'} unoptimized={raw} onError={() => setRaw(true)} />;
+  return <Image src={recipe.photo} alt={alt} fill draggable={false} sizes={sizes} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'auto'} unoptimized={raw} onError={() => setRaw(true)} />;
+}
+
+/** A number that rolls to its new value. */
+export function Rolling({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const at = useRef(value);
+  useEffect(() => {
+    const from = at.current;
+    if (from === value) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function roll(t) {
+      const p = still ? 1 : Math.min(1, Math.max(0, (t - start) / 450));
+      at.current = Math.round(from + (value - from) * (1 - (1 - p) ** 3));
+      setShown(at.current);
+      if (p < 1) frame = requestAnimationFrame(roll);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{num(shown)}</>;
 }
 
 /** A modal layer: slides up on a phone, sits in the middle on a bigger screen. */

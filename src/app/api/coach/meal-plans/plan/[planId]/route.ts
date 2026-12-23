@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { approvePlan, choosePhoto, editRecipeText, loadPlan, redoPlan, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
+import { hasClientPage } from '@/lib/mealPlan/brands';
 import { turnLinkOff, turnLinkOn } from '@/lib/clientPlan/server';
 import { kickWorker } from '@/lib/mealPlan/worker';
 
@@ -44,8 +45,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
       case 'unapprove': await unapprovePlan(admin, planId); return NextResponse.json({ ok: true });
       case 'link_on':
       case 'link_off': {
-        const { plan } = await loadPlan(admin, planId);
+        const { plan, request } = await loadPlan(admin, planId);
         if (body.action === 'link_off') await turnLinkOff(admin, plan.request_id);
+        else if (!hasClientPage(request?.source)) throw new ReviewError('Private pages are for Vitality plans only');
         else if (!plan.approved_at) throw new ReviewError('Approve the plan first');
         else await turnLinkOn(admin, plan.request_id);
         return NextResponse.json({ ok: true });

@@ -91,7 +91,7 @@ const VARIANTS: Record<MealPlanVariant, {
     ],
     minutes: 'About 7 minutes',
     successText: "Your answers are with your Vitality coach. We'll use them to build your personalised Vitality meal plan.",
-    nextSteps: ['Your coach reviews your answers', 'We build your meal plan around your goals, training and favourite meals', 'We send it to you and set your targets in the Vitality app'],
+    nextSteps: ['We build your meals around your answers and the food you like', 'Your coach checks every meal', 'We send you a private link to your own meal plan'],
     footer: <>Vitality Meal Plans · <span className="font-semibold text-brand-dark">Vitality Malta</span></>,
   },
 };

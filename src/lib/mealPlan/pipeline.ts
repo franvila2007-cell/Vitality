@@ -60,7 +60,7 @@ export async function runStage(stage: Stage, state: PlanState, answers: Answers,
       const targets = calculateTargets(intake.targets);
       targets.flags.push(...intake.flags);
       if (intake.usage) usage.push(intake.usage);
-      const stored: StoredIntake = { firstName: intake.firstName, fullName: intake.fullName, targets: intake.targets, rules: intake.rules, cookingTime: intake.cookingTime, mealStyle: intake.mealStyle, flags: intake.flags };
+      const stored: StoredIntake = { firstName: intake.firstName, fullName: intake.fullName, targets: intake.targets, rules: intake.rules, cookingTime: intake.cookingTime, mealStyle: intake.mealStyle, personal: intake.personal, flags: intake.flags };
       return { state: { ...state, intake: stored, targets, usage }, next: 'recipes' };
     }
     case 'recipes': {

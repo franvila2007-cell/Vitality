@@ -58,6 +58,8 @@ export default function MealPlanReview(props: {
   approvedAt: string | null;
   draftedAt: string | null;
   recipes: ReviewRecipe[];
+  /** A Vitality client: they get a private page, not a PDF through the gym */
+  ownPage: boolean;
   /** The client's private page, while its link is on */
   link: { path: string; url: string } | null;
 }) {
@@ -89,10 +91,11 @@ export default function MealPlanReview(props: {
   const redCards = props.recipes.filter((r) => !r.photo || r.problems.some((p) => p.level === 'blocker')).length;
   const missingPhotos = props.recipes.filter((r) => !r.photo).length;
   const locked = !!props.draftedAt;
+  const inbox = props.ownPage ? '/coach/v-plans' : '/coach/meal-plans';
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 page-fade-in">
-      <Link href="/coach/meal-plans" className="text-2xs text-neutral-500 hover:underline">← Meal plans</Link>
+      <Link href={inbox} className="text-2xs text-neutral-500 hover:underline">← {props.ownPage ? 'V Plans' : 'Meal plans'}</Link>
 
       <div className="mt-2 flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -108,13 +111,13 @@ export default function MealPlanReview(props: {
           <button
             onClick={async () => {
               if (!confirm(`Throw this plan away and make a completely new one for ${props.name}? It takes a few minutes; you'll get the usual email when it's ready.`)) return;
-              if (await act('redo', { action: 'redo' })) router.push('/coach/meal-plans');
+              if (await act('redo', { action: 'redo' })) router.push(inbox);
             }}
             disabled={!!busy}
             className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50"
           >{busy === 'redo' ? 'Starting…' : '↻ Redo plan'}</button>
         )}
-        <a href={`/api/coach/meal-plans/plan/${props.planId}/pdf`} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50">Preview PDF ↗</a>
+        {!props.ownPage && <a href={`/api/coach/meal-plans/plan/${props.planId}/pdf`} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50">Preview PDF ↗</a>}
       </div>
 
       {/* The tick */}
@@ -123,18 +126,18 @@ export default function MealPlanReview(props: {
           {props.draftedAt
             ? <><span className="font-semibold text-status-good-text">✓ In the Gmail draft</span> <span className="text-neutral-600">({props.draftedAt}) — open Gmail and press send.</span></>
             : props.approvedAt
-              ? <><span className="font-semibold text-brand-dark">✓ Ticked {props.approvedAt}</span> <span className="text-neutral-600">— goes into Tuesday&apos;s draft to the gym.</span></>
+              ? <><span className="font-semibold text-brand-dark">✓ Ticked {props.approvedAt}</span> <span className="text-neutral-600">{props.ownPage ? '— send them their link below.' : '— goes into Tuesday’s draft to the gym.'}</span></>
               : props.blockerCount
                 ? <><span className="font-semibold text-status-bad-text">{redCards || props.blockerCount} thing{(redCards || props.blockerCount) === 1 ? '' : 's'} to fix</span> <span className="text-neutral-600">before you can tick this plan.</span></>
                 : <><span className="font-semibold">All checks passed.</span> <span className="text-neutral-600">Look over the recipes and photos, then tick it.</span></>}
         </div>
         {!props.draftedAt && (props.approvedAt
           ? <button onClick={() => act('unapprove', { action: 'unapprove' })} disabled={!!busy} className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium disabled:opacity-50">{busy === 'unapprove' ? 'Removing…' : 'Undo tick'}</button>
-          : <button onClick={() => act('approve', { action: 'approve' })} disabled={!!busy || props.blockerCount > 0} className="rounded-lg bg-brand text-white px-5 py-2 text-sm font-semibold disabled:opacity-40">{busy === 'approve' ? 'Making the PDF…' : '✓ Approve plan'}</button>)}
+          : <button onClick={() => act('approve', { action: 'approve' })} disabled={!!busy || props.blockerCount > 0} className="rounded-lg bg-brand text-white px-5 py-2 text-sm font-semibold disabled:opacity-40">{busy === 'approve' ? (props.ownPage ? 'Approving…' : 'Making the PDF…') : '✓ Approve plan'}</button>)}
       </div>
 
       {/* The client's own page */}
-      {(props.link || props.approvedAt) && (
+      {props.ownPage && (props.link || props.approvedAt) && (
         <div className="mt-3 rounded-xl border border-border bg-surface px-4 py-3 flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 basis-56 text-sm">
             <span className="font-semibold">{props.link ? 'Client’s private page' : 'The client’s link is off'}</span>

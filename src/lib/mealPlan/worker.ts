@@ -21,7 +21,7 @@ export async function kickWorker(appUrl: string): Promise<void> {
   }
 }
 
-/** Starts a plan for a new IronBody Fit request (once) and works on it. */
+/** Starts a plan for a new request (once) and works on it. */
 export async function startAndRun(admin: Admin, requestId: string, appUrl: string, startedAt: number): Promise<void> {
   const { data: existing } = await admin.from('meal_plans').select('id').eq('request_id', requestId).limit(1).maybeSingle();
   if (existing) return;

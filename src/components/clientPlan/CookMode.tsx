@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClientRecipe } from '@/lib/clientPlan/plan';
-import { amount, CloseButton, Sheet } from './parts';
+import { amount, CloseButton, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
 
 export const clock = (ms: number) => {
@@ -40,6 +40,7 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
 
   return (
     <Sheet label={`Cooking ${recipe.name}`} onClose={onClose} className={styles.cook}>
+      <div className={styles.cover}><Photo recipe={recipe} first sizes="100vw" /></div>
       <div className={styles.cookTop}>
         <div className={styles.progress} aria-hidden>{recipe.steps.map((_, i) => <i key={i} data-on={i <= n} />)}</div>
         <div className={styles.cookBar}>

@@ -2,9 +2,9 @@
 // nothing else in the saved plan (surname, email, weight, height, medical
 // answers, allergies, coach flags) can reach the browser. Pure.
 import { createHash } from 'node:crypto';
-import { planBrand } from '@/lib/mealPlan/brands';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Recipe } from '@/lib/mealPlan/recipes';
+import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import { stepsOf } from '@/lib/mealPlan/steps';
 import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type TrainingTime } from './plan';
 import { fillWeek, plusDays, weekday, weekOf } from './week';
@@ -25,14 +25,37 @@ export function recipeKeys(recipes: Recipe[]): string[] {
   });
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; source: string; saved: SavedMeal[]; training: string | null; today: string }): ClientPlan {
+/** "Tinned tuna, drained" → "tinned tuna"; "Greek yoghurt, 0%" keeps its capital; "cod fillet" → "cod". */
+const plain = (name: string) => name.split(',')[0].trim().replace(/ fillets?$/, '').replace(/^(?!Greek)[A-Z]/, (c) => c.toLowerCase());
+
+/** The foods they like in a recipe, the main ones first. */
+function likedIn(r: Recipe, liked: Set<string>): string[] {
+  const rank = (id: string) => (id === r.mainProteinId ? 0 : id === r.mainCarbId ? 1 : 2);
+  return r.fit.items.map((i) => i.ingredientId).filter((id) => liked.has(id)).sort((a, b) => rank(a) - rank(b));
+}
+
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string }): ClientPlan {
   const { state, today } = p;
   const keys = recipeKeys(state.recipes!);
+  // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
+  const personal = state.intake!.personal;
+  const liked = new Set(personal ? state.intake!.rules.preferredIngredientIds : []);
+  const nameOf = (id: string) => plain(INGREDIENT_BY_ID.get(id)!.name);
+  const why = (r: Recipe) => {
+    if (r.basedOn) return `Your ${r.basedOn}, made to fit your plan.`;
+    const [food] = likedIn(r, liked);
+    return food ? `Picked because you like ${nameOf(food)}.` : null;
+  };
+  const uses = new Map<string, number>();
+  for (const r of state.recipes!) likedIn(r, liked).forEach((id) => uses.set(id, (uses.get(id) ?? 0) + (id === r.mainProteinId || id === r.mainCarbId ? 2 : 1)));
+  const likes = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => nameOf(id));
+
   const recipes: ClientRecipe[] = state.recipes!.map((r, i) => {
     const d = r.fit.nutrition.display;
     return {
       key: keys[i], slot: r.slot, name: r.name,
       photo: state.photos?.[r.name]?.url ?? null,
+      why: why(r),
       kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat,
       ingredients: r.fit.nutrition.items.map((it) => ({ name: it.name, grams: it.grams < 5 ? null : it.grams })),
       steps: stepsOf(r),
@@ -56,7 +79,8 @@ export function buildClientPlan(p: { planId: string; state: PlanState; source: s
 
   return {
     firstName: state.intake!.firstName,
-    brand: planBrand(p.source),
+    likes,
+    usualTraining: personal?.usualTraining ?? null,
     today, slots, recipes, days,
     training: (TRAINING_TIMES as readonly string[]).includes(p.training ?? '') ? (p.training as TrainingTime) : null,
   };

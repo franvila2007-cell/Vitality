@@ -3,6 +3,7 @@
 // the link and that the plan is approved. Server-only.
 import { randomBytes } from 'node:crypto';
 import type { createAdminClient } from '@/lib/supabase/admin';
+import { hasClientPage } from '@/lib/mealPlan/brands';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import { EATING_OUT, TRAINING_TIMES, type ClientPlan, type TrainingTime } from './plan';
 import { buildClientPlan, type SavedMeal } from './view';
@@ -42,7 +43,7 @@ export async function turnLinkOff(admin: Admin, requestId: string): Promise<void
 // ── the client's side ───────────────────────────────────────────────────────
 type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string | null; plan: ClientPlan };
 
-/** The plan behind a link, or null when the link is wrong or off, or no version of the plan is approved. */
+/** The plan behind a link, or null when the link is wrong or off, the plan isn't one of Vitality's own, or no version of it is approved. */
 export async function openPlan(admin: Admin, token: string, now = new Date()): Promise<OpenPlan | null> {
   if (!TOKEN_RE.test(token)) return null;
   const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at').eq('token', token).maybeSingle();
@@ -58,12 +59,13 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
     admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten').eq('link_id', link.id).gte('day', mondayOf(today)).lte('day', plusDays(mondayOf(today), 13)),
   ]);
   for (const r of [request, approved, saved]) if (r.error) throw r.error;
+  if (!hasClientPage(request.data!.source)) return null;
   const state = approved.data?.state as PlanState | undefined;
   if (!approved.data || !state?.recipes?.length || !state.targets || !state.intake) return null;
 
   return {
     linkId: link.id, planId: approved.data.id, firstOpenedAt: link.first_opened_at,
-    plan: buildClientPlan({ planId: approved.data.id, state, source: request.data!.source, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today }),
+    plan: buildClientPlan({ planId: approved.data.id, state, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today }),
   };
 }
 

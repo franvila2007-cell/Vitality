@@ -14,6 +14,7 @@ import { planFileName, renderPlanHtml } from './planDocument';
 import { htmlToPdf, shrinkPhotos } from './planPdf';
 import type { Issue } from './validate';
 import { turnLinkOn } from '@/lib/clientPlan/server';
+import { hasClientPage } from './brands';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -177,11 +178,13 @@ export async function storePdf(admin: Admin, planId: string, appUrl: string): Pr
 
 /**
  * The coach's tick. Refused while the plan has a blocker (e.g. a recipe with
- * no photo). Every photo in a ticked plan is remembered as right for its dish,
- * and the PDF is made straight away so the Tuesday draft only has to attach it.
+ * no photo). Every photo in a ticked plan is remembered as right for its dish.
+ * A gym plan's PDF is made straight away so the Tuesday draft only has to
+ * attach it; a Vitality client gets their private page instead.
  */
 export async function approvePlan(admin: Admin, planId: string, coachId: string, appUrl: string): Promise<void> {
-  const { plan, state } = await loadPlan(admin, planId);
+  const { plan, request, state } = await loadPlan(admin, planId);
+  const ownPage = hasClientPage(request?.source);
   const open = blockers((plan.issues as Issue[]) ?? []);
   if (open.length) throw new ReviewError(`Fix these first: ${open.map((i) => i.message).join(' ')}`);
   if (plan.drafted_at) throw new ReviewError('This plan is already in a Gmail draft');
@@ -189,11 +192,11 @@ export async function approvePlan(admin: Admin, planId: string, coachId: string,
     const p = state.photos?.[r.name];
     if (p) await rememberPhoto(admin, r, p, 'approved');
   }
-  await storePdf(admin, planId, appUrl);
+  if (!ownPage) await storePdf(admin, planId, appUrl);
   const { error } = await admin.from('meal_plans').update({ approved_at: new Date().toISOString(), approved_by: coachId }).eq('id', planId);
   if (error) throw error;
   // The client's private page. The tick stands even if this fails: the review screen then offers to make the link.
-  await turnLinkOn(admin, plan.request_id).catch((err) => console.error('client plan link failed', { planId, message: err?.message }));
+  if (ownPage) await turnLinkOn(admin, plan.request_id).catch((err) => console.error('client plan link failed', { planId, message: err?.message }));
 }
 
 /** Takes the tick off again (only before the plan has gone into a draft). */

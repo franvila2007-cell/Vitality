@@ -5,6 +5,7 @@ import type { Answers } from '@/lib/assessment/questions';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Issue } from '@/lib/mealPlan/validate';
 import { recipeIngredientsLine } from '@/lib/mealPlan/gammaContent';
+import { hasClientPage } from '@/lib/mealPlan/brands';
 import { activeLinkPath } from '@/lib/clientPlan/server';
 import { APP_URL } from '@/lib/shareLinks';
 import { ibfLocation } from '@/lib/mealPlan/questions';
@@ -23,7 +24,7 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
     .select('id, request_id, status, state, issues, approved_at, drafted_at, created_at, last_error')
     .eq('id', planId).maybeSingle();
   if (!plan) notFound();
-  const { data: request } = await admin.from('meal_plan_requests').select('full_name, answers, created_at').eq('id', plan.request_id).single();
+  const { data: request } = await admin.from('meal_plan_requests').select('full_name, answers, source, created_at').eq('id', plan.request_id).single();
   const state = plan.state as PlanState;
   const issues = (plan.issues as Issue[]) ?? [];
   const location = ibfLocation(request?.answers as Answers);
@@ -41,7 +42,8 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
     );
   }
 
-  const linkPath = await activeLinkPath(admin, plan.request_id);
+  const ownPage = hasClientPage(request?.source);
+  const linkPath = ownPage ? await activeLinkPath(admin, plan.request_id) : null;
   const t = state.targets;
   const slotLabel = new Map(t.meals.map((m) => [m.slot, m.label]));
   const recipes: ReviewRecipe[] = state.recipes.map((r) => {
@@ -75,6 +77,7 @@ export default async function MealPlanReviewPage({ params }: { params: Promise<{
       approvedAt={plan.approved_at ? fmtDate(plan.approved_at) : null}
       draftedAt={plan.drafted_at ? fmtDate(plan.drafted_at) : null}
       recipes={recipes}
+      ownPage={ownPage}
       link={linkPath ? { path: linkPath, url: `${APP_URL}${linkPath}` } : null}
     />
   );

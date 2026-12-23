@@ -1,5 +1,4 @@
 // The shape of a client's plan page, shared by the server and the browser.
-import type { PlanBrand } from '@/lib/mealPlan/brands';
 import type { RecipeStep } from '@/lib/mealPlan/steps';
 import type { MealSlot } from '@/lib/mealPlan/targets';
 
@@ -13,6 +12,8 @@ export type ClientRecipe = PlanMacros & {
   slot: MealSlot;
   name: string;
   photo: string | null;
+  /** Why this dish is in their plan, from what they told us they like. Never about health or food rules. */
+  why: string | null;
   /** grams is null for a pinch of something */
   ingredients: { name: string; grams: number | null }[];
   steps: RecipeStep[];
@@ -21,7 +22,10 @@ export type ClientMeal = { slot: MealSlot; /** a recipe key, or 'out' */ choice:
 export type ClientDay = { date: string; meals: ClientMeal[] };
 export type ClientPlan = {
   firstName: string;
-  brand: PlanBrand;
+  /** Up to three foods they told us they enjoy that the plan is built on */
+  likes: string[];
+  /** When they said they usually train */
+  usualTraining: Exclude<TrainingTime, 'rest'> | null;
   today: string;
   slots: { slot: MealSlot; label: string; /** set aside when eating out */ kcal: number }[];
   recipes: ClientRecipe[];

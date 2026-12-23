@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Figtree } from 'next/font/google';
+import { cookies } from 'next/headers';
+import { Inter } from 'next/font/google';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { openPlan } from '@/lib/clientPlan/server';
-import { themeVars } from '@/lib/clientPlan/theme';
 import PlanApp from '@/components/clientPlan/PlanApp';
 import PlanClosed from '@/components/clientPlan/PlanClosed';
 
@@ -19,11 +19,12 @@ export const metadata: Metadata = {
   twitter: { card: 'summary', title: 'Your meal plan', description: 'Your meals, recipes and week.', images: [] },
 };
 
-const text = Figtree({ subsets: ['latin'], variable: '--plan-text' });
+// The same typeface as vitalitymalta.com
+const text = Inter({ subsets: ['latin'], variable: '--plan-text' });
 
 export default async function ClientPlanPage({ params }: PageProps<'/plan/[token]'>) {
   const { token } = await params;
   const open = await openPlan(createAdminClient(), token);
   if (!open) return <PlanClosed className={text.variable} />;
-  return <PlanApp token={token} initial={open.plan} theme={themeVars(open.plan.brand.color)} className={text.variable} />;
+  return <PlanApp token={token} initial={open.plan} welcome={!(await cookies()).has('plan-welcomed')} className={text.variable} />;
 }

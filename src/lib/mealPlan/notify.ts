@@ -8,6 +8,7 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { PlanState } from './pipeline';
 import type { Issue } from './validate';
+import { hasClientPage } from './brands';
 import { ibfLocation } from './questions';
 import type { Answers } from '@/lib/assessment/questions';
 
@@ -34,7 +35,9 @@ function summary(state: PlanState): string {
   return `${t.meals.length} meals a day · ${t.targetKcal} kcal (maintenance ${t.maintenanceKcal}) · Protein ${t.protein} g · Carbs ${t.carbs} g · Fat ${t.fat} g`;
 }
 
-function emailFor(row: { id: string; status: string; issues: unknown; state: unknown; last_error: string | null; request_id: string }, name: string, appUrl: string) {
+function emailFor(row: { id: string; status: string; issues: unknown; state: unknown; last_error: string | null; request_id: string }, name: string, appUrl: string, source: string | undefined) {
+  const ownPage = hasClientPage(source);
+  const next = ownPage ? 'Look it over and approve it, then send them their private link.' : "Look it over and tick it — it then goes into Tuesday's draft to the gym.";
   const state = row.state as PlanState;
   const issues = (row.issues ?? []) as Issue[];
   const review = issues.filter((i) => i.level === 'review').map((i) => i.message);
@@ -45,9 +48,9 @@ function emailFor(row: { id: string; status: string; issues: unknown; state: unk
   if (row.status === 'ready') {
     const lines = [summary(state), note ?? '', ...(review.length ? ['', 'Please check:', ...review.map((r) => `- ${r}`)] : ['', 'All checks passed.'])].filter((l, i) => l || i > 0);
     return {
-      subject: `New Iron BodyFit meal plan: ${name}`,
-      text: `${name}\n${reviewPage}\n\n${lines.join('\n')}\n\nLook it over and tick it — it then goes into Tuesday's draft to the gym.`,
-      html: `<h2 style="margin:0 0 4px">${esc(name)}</h2><p style="margin:0 0 16px"><a href="${esc(reviewPage)}">Review and tick the plan →</a></p><p>${esc(summary(state))}${note ? `<br>${esc(note)}` : ''}</p>${review.length ? `<p><b>Please check:</b></p><ul>${review.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p>All checks passed.</p>'}<p>Look it over and tick it — it then goes into Tuesday's draft to the gym.</p>`,
+      subject: `New ${ownPage ? 'Vitality' : 'Iron BodyFit'} meal plan: ${name}`,
+      text: `${name}\n${reviewPage}\n\n${lines.join('\n')}\n\n${next}`,
+      html: `<h2 style="margin:0 0 4px">${esc(name)}</h2><p style="margin:0 0 16px"><a href="${esc(reviewPage)}">Review and tick the plan →</a></p><p>${esc(summary(state))}${note ? `<br>${esc(note)}` : ''}</p>${review.length ? `<p><b>Please check:</b></p><ul>${review.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p>All checks passed.</p>'}<p>${next}</p>`,
     };
   }
   const reasons = row.status === 'failed' ? [row.last_error ?? 'The build kept failing.'] : blockers.length ? blockers : review;
@@ -79,19 +82,19 @@ export async function notifyPlans(admin: Admin, appUrl: string): Promise<number>
   const claimed = rows.filter((r) => claimedIds.has(r.id));
   if (!claimed.length) return 0;
 
-  const { data: requests } = await admin.from('meal_plan_requests').select('id, full_name, answers').in('id', claimed.map((r) => r.request_id));
+  const { data: requests } = await admin.from('meal_plan_requests').select('id, full_name, answers, source').in('id', claimed.map((r) => r.request_id));
   const parts = claimed.map((row) => {
     const request = requests?.find((q) => q.id === row.request_id);
     // "Maria Borg (Sliema)" — which IronBodyFit they train at, when the form asked.
     const location = ibfLocation(request?.answers as Answers | undefined);
     const name = `${request?.full_name ?? 'A client'}${location ? ` (${location})` : ''}`;
-    return { name, ready: row.status === 'ready', ...emailFor(row, name, appUrl) };
+    return { name, ready: row.status === 'ready', ...emailFor(row, name, appUrl, request?.source) };
   });
 
   const ready = parts.filter((p) => p.ready);
   const attention = parts.filter((p) => !p.ready);
   const subject = parts.length === 1 ? parts[0].subject
-    : [ready.length ? `New Iron BodyFit meal plans: ${ready.map((p) => p.name).join(', ')}` : '', attention.length ? `${attention.length} need your attention` : ''].filter(Boolean).join(' · ');
+    : [ready.length ? `New meal plans: ${ready.map((p) => p.name).join(', ')}` : '', attention.length ? `${attention.length} need your attention` : ''].filter(Boolean).join(' · ');
   const hr = '<hr style="border:none;border-top:1px solid #ddd;margin:24px 0">';
   const html = parts.map((p) => p.html).join(hr);
   const text = parts.map((p) => p.text).join('\n\n────────────\n\n');

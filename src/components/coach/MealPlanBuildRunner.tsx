@@ -63,7 +63,7 @@ export default function MealPlanBuildRunner({ requestId, autoStart, hasPlan }: {
   return (
     <div className="flex flex-col gap-2">
       <button onClick={() => run(hasPlan)} className="self-start rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90">
-        {hasPlan ? 'Build a new version' : 'Build test plan'}
+        {hasPlan ? 'Build a new version' : 'Make the plan'}
       </button>
       {error && <p className="text-2xs text-status-bad-text">{error}</p>}
     </div>
