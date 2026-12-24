@@ -1,8 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { makeKitchenRecipes } from '@/lib/clientPlan/kitchenRuns';
 import { openPlan, PlanSaveError, savePlanAction } from '@/lib/clientPlan/server';
 
 export const runtime = 'nodejs';
+// Kitchen recipes are written after the answer is sent, and take a minute or two.
+export const maxDuration = 300;
 
 // The client's private plan page saves here. No login: the secret token in the
 // address is the key, and it's checked again on every call. Answers never say
@@ -24,10 +27,12 @@ export async function GET(_req: Request, ctx: RouteContext<'/api/plan/[token]'>)
 export async function POST(req: Request, ctx: RouteContext<'/api/plan/[token]'>) {
   const { token } = await ctx.params;
   const admin = createAdminClient();
+  const deadline = Date.now() + (maxDuration - 20) * 1000;
   try {
     const open = await openPlan(admin, token);
     if (!open) return reply({ error: 'closed' }, 404);
-    await savePlanAction(admin, open, await req.json().catch(() => null));
+    const started = await savePlanAction(admin, open, await req.json().catch(() => null));
+    if (started) after(() => makeKitchenRecipes(admin, started.kitchenRun, { deadline }));
     return reply({ ok: true });
   } catch (err) {
     if (err instanceof PlanSaveError) return reply({ error: err.message }, 400);

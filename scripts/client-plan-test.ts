@@ -5,13 +5,14 @@ import type { createAdminClient } from '../src/lib/supabase/admin';
 import { hasClientPage } from '../src/lib/mealPlan/brands';
 import { fitPortions, type RecipeItem } from '../src/lib/mealPlan/nutrition';
 import { createHash } from 'node:crypto';
-import { plain } from '../src/lib/clientPlan/view';
+import { plain } from '../src/lib/clientPlan/foods';
 import { systemFor, type Recipe } from '../src/lib/mealPlan/recipes';
 import { mealsLeftOut, personalFrom } from '../src/lib/mealPlan/personal';
 import { cleanSteps, splitMethod, stepsOf } from '../src/lib/mealPlan/steps';
 import { calculateTargets, type MealSlot } from '../src/lib/mealPlan/targets';
-import { dayTotals, EATING_OUT } from '../src/lib/clientPlan/plan';
-import { activeLinkPath, openPlan, PlanSaveError, savePlanAction, turnLinkOff, turnLinkOn } from '../src/lib/clientPlan/server';
+import { chargedDays, chargeOf, nextMeal, roughKcal, type OtherSize } from '../src/lib/clientPlan/charge';
+import { dayTotals, EATING_OUT, plannedKcal } from '../src/lib/clientPlan/plan';
+import { activeLinkPath, offPlanWeek, openPlan, PlanSaveError, savePlanAction, turnLinkOff, turnLinkOn } from '../src/lib/clientPlan/server';
 import { buildClientPlan, recipeKeys } from '../src/lib/clientPlan/view';
 import { fillWeek, maltaToday, mondayOf, plusDays, weekday } from '../src/lib/clientPlan/week';
 import { fakeFetch, type FakeDb } from './client-plan-fake-db';
@@ -32,7 +33,7 @@ function planState(meals: 2 | 3, seed: number) {
   return { intake, targets, recipes, photos: Object.fromEntries(recipes.map((r) => [r.name, { url: `https://x.test/${r.name}.jpg` }])) };
 }
 const db: FakeDb = {
-  meal_plan_links: [], meal_plan_client_meals: [],
+  meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], shops: [], shop_products: [],
   meal_plan_requests: [{ id: 'reqA', source: 'vitality' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }, { id: 'reqE', source: 'ironbodyfit' }],
   meal_plans: [
     { id: 'planA', request_id: 'reqA', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(3, 1) },
@@ -61,6 +62,19 @@ async function main() {
   check('winter: 23:00 UTC is the next day', maltaToday(new Date('2026-12-22T23:00:00Z')) === '2026-12-23');
   check('summer: 22:00 UTC is the next day', maltaToday(new Date('2026-07-01T21:59:59Z')) === '2026-07-01' && maltaToday(new Date('2026-07-01T22:00:00Z')) === '2026-07-02');
   check('weeks start on Monday, over a new year too', mondayOf('2027-01-01') === '2026-12-28' && weekday('2026-12-28') === 0 && plusDays('2026-12-31', 1) === '2027-01-01');
+
+  // ── the daily charge ────────────────────────────────────────────────────
+  // p = as planned, o = something else, s = skipped, . = nothing yet
+  const ms = (x: string) => [...x].map((c) => ({ eaten: c === 'p', other: c === 'o' ? { size: 'bigger' as const, note: null, kcal: 1 } : c === 's' ? { size: 'skipped' as const, note: null, kcal: 0 } : null }));
+  const tiers = (list: Record<string, string | null>) => Object.entries(list).filter(([k, v]) => chargeOf(ms(k)) !== v).map(([k]) => `${k}=${chargeOf(ms(k))}`);
+  const three = tiers({ '...': null, 'p..': 'spark', '.o.': 'spark', 'pp.': 'charged', 'oo.': 'charged', ppp: 'vital', ppo: 'vital', opo: 'charged', ooo: 'charged', 's..': null, sss: null, 'ps.': 'spark', pps: 'charged' });
+  const two = tiers({ '..': null, 'p.': 'spark', '.o': 'spark', pp: 'vital', po: 'vital', oo: 'charged', ps: 'spark', ss: null });
+  check('3-meal tiers', !three.length, three);
+  check('2-meal tiers', !two.length, two);
+  check('a day counts from Charged up', chargedDays(['ppp', 'opo', 'pp.', 'p..', '...', 'sss', 'ooo'].map((x) => ({ date: '', meals: ms(x) as never }))) === 4);
+  check('rough guess: x1, x1.5, x2, 0, nearest 50', (['same', 'bigger', 'much_bigger', 'skipped'] as OtherSize[]).map((s) => roughKcal(663, s)).join() === '650,1000,1350,0');
+  const nd = ['2026-12-22', '2026-12-23'].map((date) => ({ date, meals: ['breakfast', 'lunch', 'dinner'].map((slot) => ({ slot, choice: 'x', eaten: false, other: null })) as never }));
+  check('next meal: later today, then tomorrow, and from today when logging yesterday', [['2026-12-22', '2026-12-22', 'lunch'], ['2026-12-22', '2026-12-22', 'dinner'], ['2026-12-23', '2026-12-22', 'breakfast']].map(([t, d, s]) => { const n = nextMeal(nd, t, d, s as MealSlot)!; return `${n.date.slice(8)}${n.slot}`; }).join() === '22dinner,23breakfast,23breakfast');
 
   // ── steps ───────────────────────────────────────────────────────────────
   check('old method splits by sentence, no timers', JSON.stringify(splitMethod('Roast at 200°C for 35 minutes. Serve.')) === JSON.stringify([{ text: 'Roast at 200°C for 35 minutes.', minutes: null }, { text: 'Serve.', minutes: null }]));
@@ -127,6 +141,31 @@ async function main() {
   await savePlanAction(admin, B2, { action: 'training', training: 'midday' });
   check('training time is remembered', (await openPlan(admin, b, now))!.plan.training === 'midday');
 
+  // ── something else ──────────────────────────────────────────────────────
+  const say = (body: object) => savePlanAction(admin, B2, { day: today, ...body });
+  const reopen = async () => day((B2 = (await openPlan(admin, b, now))!)).meals;
+  await say({ action: 'other', slot: 'lunch', size: 'bigger', note: '  pizza \n with  friends ' });
+  let m = await reopen();
+  const guess = roughKcal(plannedKcal(B2.plan, m[0]), 'bigger');
+  check('something else replaces the tick, keeps the swap, tidies the note', !m[0].eaten && m[0].other?.size === 'bigger' && m[0].other.note === 'pizza with friends' && m[0].other.kcal === guess && guess % 50 === 0 && m[0].choice === other.key, m[0]);
+  await say({ action: 'other', slot: 'dinner', size: 'same' });
+  m = await reopen();
+  check('something else at an eating-out meal goes by its set-aside calories', m[1].other?.kcal === roughKcal(kept, 'same') && chargeOf(m) === 'charged');
+  const coach = await offPlanWeek(admin, ['reqA', 'reqB'], now);
+  check('the coach sees it, newest first', coach.length === 1 && coach[0].requestId === 'reqB' && coach[0].meals.map((x) => x.slot).join() === 'dinner,lunch' && coach[0].meals[1].note === 'pizza with friends' && coach[0].planned === 0, coach);
+  check('the coach list is the last seven days', (await offPlanWeek(admin, ['reqB'], new Date('2026-12-28T09:00:00Z'))).length === 1 && !(await offPlanWeek(admin, ['reqB'], new Date('2026-12-29T09:00:00Z'))).length && !(await offPlanWeek(admin, [], now)).length);
+  await say({ action: 'other', slot: 'dinner', size: 'skipped' });
+  m = await reopen();
+  check('it can be changed; a skipped meal doesn’t charge', m[1].other?.size === 'skipped' && m[1].other.kcal === 0 && chargeOf(m) === 'spark');
+  await say({ action: 'other', slot: 'dinner', size: null });
+  await say({ action: 'eat', slot: 'lunch', eaten: true });
+  m = await reopen();
+  check('it can be undone, or turned into eaten as planned', !m[1].other && !m[1].eaten && m[0].eaten && !m[0].other && !(await offPlanWeek(admin, ['reqB'], now)).length);
+  await say({ action: 'eat', slot: 'dinner', eaten: true });
+  check('eating out ticked as eaten is a planned meal', chargeOf(await reopen()) === 'vital');
+  await say({ action: 'eat', slot: 'dinner', eaten: false });
+  check('made-up sizes, long notes and tomorrow are refused', (await Promise.all([{ size: 'huge' }, { size: undefined }, { size: 'same', note: 'x'.repeat(141) }, { size: 'same', note: 5 }, { size: 'same', day: plusDays(today, 1) }, { size: 'same', slot: 'breakfast' }].map((x) => refused(() => say({ action: 'other', slot: 'lunch', ...x }))))).every(Boolean));
+
   // ── what must be refused ────────────────────────────────────────────────
   const foreign = A.plan.recipes.find((r) => r.slot === 'lunch')!.key;
   const save = (body: unknown) => () => savePlanAction(admin, B2, body);
@@ -141,8 +180,11 @@ async function main() {
   const late = (await openPlan(admin, b, new Date('2026-12-22T22:59:00Z')))!;
   const after = (await openPlan(admin, b, new Date('2026-12-22T23:01:00Z')))!;
   check('the day changes at midnight in Malta', late.plan.today === '2026-12-22' && after.plan.today === '2026-12-23');
-  check('a new day starts with nothing eaten', after.plan.days.find((d) => d.date === '2026-12-23')!.meals.every((m) => !m.eaten));
+  check('a new day starts with nothing logged and no tier', after.plan.days.find((d) => d.date === '2026-12-23')!.meals.every((m) => !m.eaten && !m.other) && chargeOf(after.plan.days.find((d) => d.date === '2026-12-23')!.meals) === null);
   check('a tick just after midnight still saves to yesterday', !(await refused(() => savePlanAction(admin, after, { action: 'eat', day: '2026-12-22', slot: 'dinner', eaten: true }))));
+
+  await savePlanAction(admin, after, { action: 'other', day: '2026-12-22', slot: 'dinner', size: 'much_bigger', note: 'party' });
+  const before2 = day((await openPlan(admin, b, now))!).meals[1].other!;
 
   // ── rebuilt plan ────────────────────────────────────────────────────────
   db.meal_plans.push({ id: 'planB2', request_id: 'reqB', version: 2, status: 'ready', approved_at: null, state: planState(2, 9) });
@@ -154,6 +196,7 @@ async function main() {
   check('same link opens the rebuilt plan', N.planId === 'planB2');
   check('every meal is a recipe of the new plan', N.plan.days.every((d) => d.meals.every((m) => m.choice === EATING_OUT || N.plan.recipes.some((r) => r.key === m.choice && r.slot === m.slot))));
   check('old swap dropped, eaten tick and eating out kept', day(N).meals[0].choice !== other.key && day(N).meals[0].eaten && day(N).meals[1].choice === EATING_OUT);
+  check('something else and its guess stay the same after a rebuild', JSON.stringify(day(N).meals[1].other) === JSON.stringify(before2) && before2.note === 'party');
 
   // ── small edits keep the client's swaps ─────────────────────────────────
   const st = planState(2, 2);

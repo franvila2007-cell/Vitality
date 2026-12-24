@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { waLink } from '@/lib/crm/constants';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
 import type { Issue } from '@/lib/mealPlan/validate';
 
@@ -39,6 +40,9 @@ async function shrinkForUpload(file: File): Promise<Blob> {
   }
 }
 
+/** What WhatsApp opens with. Nothing is sent until the coach presses send there. */
+const planMessage = (name: string, url: string) => `Hi ${name}, your Vitality meal plan is ready.\n\n${url}\n\nThis is your private link, so please keep it to yourself. Open it, tap "Open my plan", and keep it on your home screen like an app. Any question, just write to me here.`;
+
 const LOCATION_BADGE: Record<string, string> = { Sliema: 'bg-[#e6f4fb] text-[#2a8fbf] border-[#2a8fbf]/20', Mriehel: 'bg-ibf-red-light text-ibf-red border-ibf-red/20' };
 
 // The coach's one-page check of a meal plan: every recipe with its photo and
@@ -60,6 +64,11 @@ export default function MealPlanReview(props: {
   recipes: ReviewRecipe[];
   /** A Vitality client: they get a private page, not a PDF through the gym */
   ownPage: boolean;
+  /** For the WhatsApp message with their link; the coach presses send */
+  phone: string | null;
+  firstName: string;
+  /** Recipes they made from My kitchen, newest first */
+  kitchen: string[];
   /** The client's private page, while its link is on */
   link: { path: string; url: string } | null;
 }) {
@@ -162,6 +171,12 @@ export default function MealPlanReview(props: {
                   }}
                   className="rounded-lg bg-brand text-white px-4 py-2 text-sm font-semibold"
                 >{copied ? '✓ Copied' : 'Copy link'}</button>
+                {props.phone && props.approvedAt && props.blockerCount === 0 && (
+                  <a
+                    href={`${waLink(props.phone)}?text=${encodeURIComponent(planMessage(props.firstName, props.link.url))}`} target="_blank" rel="noreferrer"
+                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50"
+                  >WhatsApp it ↗</a>
+                )}
                 <button
                   onClick={() => { if (confirm(`Turn off ${props.name}'s link? It stops working straight away. You can make a new link later; this one won't work again.`)) act('link', { action: 'link_off' }); }}
                   disabled={!!busy}
@@ -170,6 +185,13 @@ export default function MealPlanReview(props: {
               </>
             : <button onClick={() => act('link', { action: 'link_on' })} disabled={!!busy} className="rounded-lg bg-brand text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === 'link' ? 'Making it…' : 'Turn link on'}</button>}
         </div>
+      )}
+
+      {props.kitchen.length > 0 && (
+        <details className="mt-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Made from their kitchen ({props.kitchen.length})</summary>
+          <ul className="mt-2 flex flex-col gap-1 text-2xs text-neutral-600">{props.kitchen.map((k, i) => <li key={i}>{k}</li>)}</ul>
+        </details>
       )}
 
       {error && <p className="mt-3 rounded-lg bg-status-bad-bg px-3 py-2 text-sm text-status-bad-text">{error}</p>}

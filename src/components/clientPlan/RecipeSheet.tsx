@@ -2,8 +2,9 @@ import type { ClientRecipe } from '@/lib/clientPlan/plan';
 import { amount, CloseButton, DishName, Icon, num, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
 
-export default function RecipeSheet({ recipe, label, onCook, onClose }: {
-  recipe: ClientRecipe; label: string; onCook: () => void; onClose: () => void;
+export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose }: {
+  recipe: ClientRecipe; label: string; /** what a plate costs at their shop, ready to show */ cost?: string | null;
+  /** Opened from a list, not from a day: put it on the table first */ use?: { label: string; onUse: () => void }; onCook: () => void; onClose: () => void;
 }) {
   const macros = [[num(recipe.kcal), 'kcal'], [`${recipe.protein} g`, 'protein'], [`${recipe.carbs} g`, 'carbs'], [`${recipe.fat} g`, 'fat']];
   return (
@@ -15,7 +16,9 @@ export default function RecipeSheet({ recipe, label, onCook, onClose }: {
           <p className={styles.eyebrow}>{label}</p>
           <h2><DishName name={recipe.name} /></h2>
           {recipe.why && <p className={styles.why}><Icon name="heart" />{recipe.why}</p>}
+          {recipe.kitchen && <p className={styles.why}><Icon name="heart" />{recipe.kitchen.toBuy.length ? `From your kitchen. To buy: ${recipe.kitchen.toBuy.join(' and ')}.` : 'From your kitchen. You have everything.'}</p>}
           <dl className={styles.recipeMacros}>{macros.map(([v, l]) => <div key={l}><dd>{v}</dd><dt>{l}</dt></div>)}</dl>
+          {cost && <p className={styles.plateCost}>{cost}</p>}
           <div className={styles.recipeCols}>
             <section>
               <h3>Ingredients</h3>
@@ -26,10 +29,13 @@ export default function RecipeSheet({ recipe, label, onCook, onClose }: {
               <ol className={styles.method}>{recipe.steps.map((s, i) => <li key={i}>{s.text}</li>)}</ol>
             </section>
           </div>
+          {recipe.kitchen && <p className={styles.note}>Written by AI from the foods you ticked, then checked against your food rules. If you have an allergy, always read the packet too.</p>}
         </div>
       </div>
       <div className={`${styles.acts} ${styles.recipeActs}`}>
-        <button className={styles.primary} onClick={onCook}>Start cooking<Icon name="arrow" /></button>
+        {use
+          ? <button className={styles.primary} onClick={use.onUse}>{use.label}<Icon name="arrow" /></button>
+          : <button className={styles.primary} onClick={onCook}>Start cooking<Icon name="arrow" /></button>}
       </div>
     </Sheet>
   );

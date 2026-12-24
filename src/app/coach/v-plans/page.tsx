@@ -1,4 +1,7 @@
 import { V_PLAN_SECTIONS } from '@/lib/mealPlan/vPlanQuestions';
+import Link from 'next/link';
+import { Suspense } from 'react';
+import PlanSomethingElse from '@/components/coach/PlanSomethingElse';
 import MealPlanInbox from '@/components/coach/MealPlanInbox';
 
 // V Plans: meal-plan requests from Vitality's own clients via the public
@@ -10,6 +13,9 @@ export default function VPlansPage() {
       sections={V_PLAN_SECTIONS}
       title="V Plans"
       emptyText="No V Plan requests yet. Send your clients the /vitality-meal-plan link."
-    />
+    >
+      <p className="mb-3 text-sm"><Link href="/coach/shop-prices" className="font-medium text-brand-dark hover:underline">Shop prices →</Link></p>
+      <Suspense fallback={null}><PlanSomethingElse /></Suspense>
+    </MealPlanInbox>
   );
 }

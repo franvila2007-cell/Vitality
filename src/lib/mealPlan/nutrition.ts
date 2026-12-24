@@ -8,11 +8,12 @@
 // against the targets exactly. (USDA's own kcal figure is kept on each
 // ingredient for audit only.)
 import { INGREDIENTS } from './ingredients.data';
+import { MALTA_INGREDIENTS } from './ingredientsMalta';
 import type { Ingredient } from './ingredientTypes';
 
 export const NUTRITION_VERSION = 'nutrition-v1';
 
-export const INGREDIENT_BY_ID: ReadonlyMap<string, Ingredient> = new Map(INGREDIENTS.map((i) => [i.id, i]));
+export const INGREDIENT_BY_ID: ReadonlyMap<string, Ingredient> = new Map([...INGREDIENTS, ...MALTA_INGREDIENTS].map((i) => [i.id, i]));
 
 /** How the portion fitter may change an ingredient: scale it to hit protein, scale it to hit calories, or leave it. */
 export type PortionRole = 'protein' | 'carb' | 'fixed';

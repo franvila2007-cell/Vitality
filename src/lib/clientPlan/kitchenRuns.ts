@@ -1,0 +1,105 @@
+// One press of "Make my recipes" on the client's plan page: starting it, doing
+// the work after the page has had its answer, and reading the results back.
+// Server-only.
+import { kitchenIngredients } from '@/lib/mealPlan/intake';
+import { kitchenRecipes } from '@/lib/mealPlan/kitchen';
+import { isProtein } from '@/lib/mealPlan/kitchenFoods';
+import { findPhoto } from '@/lib/mealPlan/photos';
+import { hydrate, type PlanState } from '@/lib/mealPlan/pipeline';
+import type { ClaudeUsage } from '@/lib/mealPlan/claude';
+import type { MealSlot } from '@/lib/mealPlan/targets';
+import type { createAdminClient } from '@/lib/supabase/admin';
+import { PlanSaveError } from './errors';
+import { foodKey } from './foods';
+import { KITCHEN_MIN_FOODS, type ClientPlan } from './plan';
+import { RUN_LIMIT_MS, type KitchenRun, type SavedKitchen } from './view';
+
+type Admin = ReturnType<typeof createAdminClient>;
+/** Kitchen recipes stay on the page this long. */
+const KEEP_DAYS = 28;
+
+export async function kitchenRuns(admin: Admin, linkId: string): Promise<(KitchenRun & { plan_id: string })[]> {
+  const { data, error } = await admin.from('meal_plan_kitchen_runs').select('id, plan_id, slot, status, recipes, photos, created_at')
+    .eq('link_id', linkId).gte('created_at', new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
+  if (error) throw error;
+  return data ?? [];
+}
+
+const failRun = async (admin: Admin, id: string) => {
+  const { error } = await admin.from('meal_plan_kitchen_runs').update({ status: 'failed' }).eq('id', id).eq('status', 'making');
+  if (error) throw error;
+};
+
+/** Books the run; the recipes are written by makeKitchenRecipes. */
+export async function startKitchen(admin: Admin, open: { linkId: string; planId: string; plan: ClientPlan }, slot: MealSlot): Promise<string> {
+  const { linkId, planId, plan: { kitchen } } = open;
+  if (!kitchen.updated || kitchen.have.length < KITCHEN_MIN_FOODS) throw new PlanSaveError(`Pick at least ${KITCHEN_MIN_FOODS} foods first.`);
+  if (kitchen.making) throw new PlanSaveError('We’re already writing your recipes.');
+  // Limits count every run on this link, those made before a rebuild included.
+  if (!kitchen.left) throw new PlanSaveError('That’s all the new recipes for now. Come back tomorrow.');
+  // A run that died half way would block the next one.
+  const { data: stuck, error: stuckError } = await admin.from('meal_plan_kitchen_runs').select('id, created_at').eq('link_id', linkId).eq('status', 'making');
+  if (stuckError) throw stuckError;
+  for (const r of stuck) if (Date.parse(r.created_at) < Date.now() - RUN_LIMIT_MS) await failRun(admin, r.id);
+
+  const id = crypto.randomUUID();
+  const { error } = await admin.from('meal_plan_kitchen_runs').insert({ id, link_id: linkId, plan_id: planId, slot });
+  // The database allows one unfinished run per client: a double tap lands here.
+  if (error?.code === '23505') throw new PlanSaveError('We’re already writing your recipes.');
+  if (error) throw error;
+  return id;
+}
+
+/** Writes the recipes, saves them as soon as they pass their checks, then looks for a real photo of each. Never throws. */
+export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { deadline?: number; write?: typeof kitchenRecipes; photo?: typeof findPhoto } = {}): Promise<void> {
+  const { write = kitchenRecipes, photo = findPhoto, deadline = Infinity } = opts;
+  try {
+    const { data: run, error } = await admin.from('meal_plan_kitchen_runs').select('id, link_id, plan_id, slot').eq('id', runId).single();
+    if (error) throw error;
+    const [link, plan, before] = await Promise.all([
+      admin.from('meal_plan_links').select('kitchen').eq('id', run.link_id).single(),
+      admin.from('meal_plans').select('state').eq('id', run.plan_id).single(),
+      kitchenRuns(admin, run.link_id),
+    ]);
+    if (link.error) throw link.error;
+    if (plan.error) throw plan.error;
+    const state = plan.data.state as PlanState;
+    const intake = hydrate(state.intake!);
+    const { have = [], love = [] } = (link.data.kitchen ?? {}) as SavedKitchen;
+    const ids = (keys: string[]) => kitchenIngredients(intake.rules).filter((i) => keys.includes(foodKey(i))).map((i) => i.id);
+    const home = ids(have);
+    const meal = state.targets!.meals.find((m) => m.slot === run.slot)!;
+    const made = home.some(isProtein)
+      ? await write({ intake, meal, have: home, love: ids(love), avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
+      : { recipes: [], usage: [] };
+
+    const usage: ClaudeUsage[] = made.usage;
+    const save = async (values: { status?: string; photos?: Record<string, string | null> }) => {
+      const { error: saveError } = await admin.from('meal_plan_kitchen_runs').update({ ...values, recipes: made.recipes as never, usage: usage as never }).eq('id', runId);
+      if (saveError) throw saveError;
+    };
+    await save({ status: made.recipes.length ? 'done' : 'failed' });
+
+    const photos: Record<string, string | null> = {};
+    for (const r of made.recipes) {
+      if (Date.now() > deadline - 60_000) break;
+      // No coach looks at these photos first, so only one that clearly is this dish will do.
+      const found = await photo(admin, run.plan_id, r, intake.rules, usage, true).catch(() => null);
+      photos[r.name] = found?.photo && !found.photo.match ? found.photo.url : null;
+      await save({ photos });
+    }
+  } catch (err) {
+    console.error('kitchen recipes failed', { runId, message: err instanceof Error ? err.message : String(err) });
+    await failRun(admin, runId).catch(() => {});
+  }
+}
+
+/** What a client has made from their kitchen, for the coach to read. */
+export async function kitchenForCoach(admin: Admin, requestId: string): Promise<{ day: string; slot: string; name: string; kcal: number; protein: number }[]> {
+  const { data: link, error } = await admin.from('meal_plan_links').select('id').eq('request_id', requestId).maybeSingle();
+  if (error) throw error;
+  if (!link) return [];
+  type Saved = { name: string; slot: string; fit: { nutrition: { display: { kcal: number; protein: number } } } };
+  return (await kitchenRuns(admin, link.id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .flatMap((run) => ((run.recipes ?? []) as Saved[]).map((r) => ({ day: run.created_at.slice(0, 10), slot: r.slot, name: r.name, ...r.fit.nutrition.display })));
+}

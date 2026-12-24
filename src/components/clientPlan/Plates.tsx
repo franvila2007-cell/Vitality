@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { charges, chargeOf } from '@/lib/clientPlan/charge';
 import { EATING_OUT, type ClientMeal, type ClientRecipe } from '@/lib/clientPlan/plan';
 import { Icon, Photo } from './parts';
 import styles from './plan.module.css';
@@ -9,11 +10,15 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 // sits below the screen; spinning it changes the meal. The wheel never ends:
 // plates are placed by a running position, and the option is that position
 // around the list. Only the five nearest plates are drawn.
-export default function Plates({ options, choice, meals, slot, locked, onChoose, onOpen }: {
+export default function Plates({ options, choice, meals, slot, locked, other, cheer, onChoose, onOpen }: {
   /** Recipes for this meal; eating out is always the last plate */
   options: ClientRecipe[]; choice: string; meals: ClientMeal[]; slot: string;
   /** Eaten already, or a day gone by: the plate stays put */
   locked: boolean;
+  /** They had something else: the planned plate steps back */
+  other: boolean;
+  /** A new tier was just reached */
+  cheer: boolean;
   onChoose: (choice: string) => void; onOpen: () => void;
 }) {
   const plates: (ClientRecipe | null)[] = [...options, null];
@@ -62,7 +67,7 @@ export default function Plates({ options, choice, meals, slot, locked, onChoose,
     <>
       <div className={styles.table}>
         <div
-          className={styles.wheel} data-dragging={drag !== null} data-locked={locked}
+          className={styles.wheel} data-dragging={drag !== null} data-locked={locked} data-other={other}
           style={{ '--pos': pos + (drag ?? 0) } as CSSProperties}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { start.current = null; setDrag(null); }}
           onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); moved.current = false; } }}
@@ -80,12 +85,12 @@ export default function Plates({ options, choice, meals, slot, locked, onChoose,
             );
           })}
         </div>
-        {/* One arc per meal of the day; it fills when the meal is eaten. */}
-        <svg className={styles.ring} viewBox="0 0 100 100" aria-hidden>
+        {/* One arc per meal of the day; it charges when the meal is logged, in the colour of the day's tier. */}
+        <svg className={styles.ring} data-tier={chargeOf(meals) ?? undefined} data-cheer={cheer} viewBox="0 0 100 100" aria-hidden>
           {meals.map((m, i) => (
-            <g key={m.slot} data-now={m.slot === slot} data-on={m.eaten} transform={`rotate(${-90 + (360 / meals.length) * i + 5} 50 50)`}>
+            <g key={m.slot} data-now={m.slot === slot} data-on={charges(m)} transform={`rotate(${-90 + (360 / meals.length) * i + 5} 50 50)`}>
               <circle cx="50" cy="50" r="48" pathLength="360" strokeDasharray={`${360 / meals.length - 10} 360`} />
-              <circle cx="50" cy="50" r="48" pathLength="360" strokeDasharray={m.eaten ? `${360 / meals.length - 10} 360` : '0 360'} />
+              <circle cx="50" cy="50" r="48" pathLength="360" strokeDasharray={charges(m) ? `${360 / meals.length - 10} 360` : '0 360'} />
             </g>
           ))}
         </svg>

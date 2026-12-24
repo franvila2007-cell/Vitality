@@ -1,5 +1,7 @@
+import { answered, charges, chargeOf, nextMeal, OTHER_LABEL } from '@/lib/clientPlan/charge';
 import { dayTotals, EATING_OUT, type ClientMeal, type ClientPlan, type PlanMacros, type TrainingTime } from '@/lib/clientPlan/plan';
 import { dayName, plusDays, shortDate } from '@/lib/clientPlan/week';
+import { ChargeCard } from './Charge';
 import { DishName, Icon, num, Rolling } from './parts';
 import type { PlanActions } from './PlanApp';
 import Plates from './Plates';
@@ -22,8 +24,15 @@ function trainingTip(when: TrainingTime | null, meals: ClientMeal[], usual: Clie
   return 'Pick a time and we’ll tell you where your meals fit.';
 }
 
+/** The plan's own dishes, the newest ones from their kitchen, and whatever is on the plate now. */
+const onTheWheel = (plan: ClientPlan, slot: ClientMeal['slot'], choice: string) => {
+  const all = plan.recipes.filter((r) => r.slot === slot);
+  const newest = all.filter((r) => r.kitchen).slice(0, 3);
+  return all.filter((r) => !r.kitchen || newest.includes(r) || r.key === choice);
+};
+
 /** One day on the table: pick the meal, spin the plate, cook it, eat it. */
-export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; date: string; slot: ClientMeal['slot']; act: PlanActions }) {
+export default function DayView({ plan, date, slot, cheer, act }: { plan: ClientPlan; date: string; slot: ClientMeal['slot']; /** a new tier was just reached */ cheer: boolean; act: PlanActions }) {
   const day = plan.days.find((d) => d.date === date)!;
   const meal = day.meals.find((m) => m.slot === slot)!;
   const { label, kcal } = plan.slots.find((s) => s.slot === slot)!;
@@ -31,10 +40,16 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
   const isToday = date === plan.today;
   // Yesterday can still be ticked; the server allows the same.
   const canEat = date <= plan.today && date >= plusDays(plan.today, -1);
-  const total = dayTotals(plan, day.meals);
+  // Macros only ever count planned meals: something else is a rough guess at calories and nothing more.
+  const planned = day.meals.filter((m) => !m.other);
+  const others = day.meals.filter((m) => m.other);
+  const total = dayTotals(plan, planned);
   const eaten = dayTotals(plan, day.meals.filter((m) => m.eaten));
-  const finished = isToday && day.meals.every((m) => m.eaten);
+  const finished = isToday && day.meals.every(answered);
   const first = plan.days.find((d) => d.date === plusDays(plan.today, 1))!.meals[0];
+  const labelOf = (s: ClientMeal['slot']) => plan.slots.find((x) => x.slot === s)!.label;
+  const next = meal.other && nextMeal(plan.days, plan.today, date, slot);
+  const nextLabel = next && (next.date === date ? labelOf(next.slot) : `${next.date === plan.today ? 'Today' : next.date === plusDays(plan.today, 1) ? 'Tomorrow' : dayName(next.date)}’s ${next.slot}`);
   const firstName = plan.recipes.find((r) => r.key === first.choice)?.name;
 
   return (
@@ -43,18 +58,36 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
         <div className={styles.meals} role="group" aria-label="Meal">
           {day.meals.map((m) => (
             <button key={m.slot} aria-pressed={m.slot === slot} onClick={() => act.show(date, m.slot)}>
-              {m.eaten && <Icon name="tick" />}{plan.slots.find((s) => s.slot === m.slot)!.label}
+              {charges(m) && <Icon name="tick" />}{plan.slots.find((s) => s.slot === m.slot)!.label}
             </button>
           ))}
         </div>
         <Plates
-          key={`${date}|${slot}`} options={plan.recipes.filter((r) => r.slot === slot)} choice={meal.choice} meals={day.meals} slot={slot} locked={meal.eaten || date < plan.today}
+          key={`${date}|${slot}`} options={onTheWheel(plan, slot, meal.choice)} choice={meal.choice} meals={day.meals} slot={slot} locked={answered(meal) || date < plan.today} other={!!meal.other} cheer={cheer}
           onChoose={(c) => act.swap(date, slot, c)} onOpen={() => act.open({ type: 'recipe', day: date, slot })}
         />
       </div>
 
       <div className={styles.side}>
         <section className={styles.dish} aria-label={label}>
+          {meal.other ? (
+            <>
+              <h1>{meal.other.size === 'skipped' ? <>Skipped. <em>Thanks for telling us.</em></> : <>Something else. <em>No problem.</em></>}</h1>
+              <p role="status">Logged. That’s one meal out of {plan.slots.length * 7}.{nextLabel && ` ${nextLabel} stays as planned.`}</p>
+              <p className={styles.logged}>
+                <b>{OTHER_LABEL[meal.other.size]}</b>{meal.other.size !== 'skipped' && <>, about {num(meal.other.kcal)} kcal (rough guess)</>}
+                {meal.other.note && <span>“{meal.other.note}”</span>}
+              </p>
+              {next?.date === date && <div className={styles.acts}><button className={styles.primary} onClick={() => act.show(date, next.slot)}>See {next.slot}<Icon name="arrow" /></button></div>}
+              {canEat && (
+                <p className={styles.fix}>
+                  <button className={styles.link} onClick={() => act.open({ type: 'other', day: date, slot })}>Change</button>
+                  <button className={styles.link} onClick={() => act.other(date, slot, null)}>Undo</button>
+                </p>
+              )}
+            </>
+          ) : (<>
+          {recipe?.kitchen && <p className={styles.why}><Icon name="heart" />From your kitchen</p>}
           {recipe?.why && <p className={styles.why}><Icon name="heart" />{recipe.why}</p>}
           <h1 aria-live="polite">{recipe ? <DishName name={recipe.name} /> : <>Eating out. <em>Enjoy it.</em></>}</h1>
           {recipe
@@ -66,7 +99,11 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
               ? <button className={styles.done} onClick={() => act.eat(date, slot, false)}><Icon name="tick" />Eaten<small>Undo</small></button>
               : <button onClick={() => act.eat(date, slot, true)}>I’ve eaten it</button>)}
           </div>
+          {canEat && !meal.eaten && <button className={`${styles.link} ${styles.else}`} onClick={() => act.open({ type: 'other', day: date, slot })}>I had something else</button>}
+          </>)}
         </section>
+
+        <ChargeCard plan={plan} date={date} />
 
         {finished && (
           <section className={styles.finished}>
@@ -78,7 +115,7 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
 
         <section className={styles.total} aria-label="The day’s macros">
           <p className={styles.eyebrow}>{isToday ? 'Your day' : `Your ${dayName(date)}`} adds up to</p>
-          <dl>
+          {planned.length > 0 && <dl>
             {MACROS.map((m) => (
               <div key={m.key}>
                 <dd><Rolling value={total[m.key]} />{m.unit && <small>{m.unit}</small>}</dd>
@@ -88,8 +125,14 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
                 </dd>
               </div>
             ))}
-          </dl>
-          {day.meals.some((m) => m.choice === EATING_OUT) && <p className={styles.note}>Eating out counts towards calories only.</p>}
+          </dl>}
+          {planned.some((m) => m.choice === EATING_OUT) && <p className={styles.note}>Eating out counts towards calories only.</p>}
+          {others.length > 0 && (
+            <p className={styles.note}>
+              {planned.length ? 'These numbers only count planned meals.' : 'We only count planned meals here, so there’s nothing to add up.'}
+              {others.map((m) => <span key={m.slot}>{labelOf(m.slot)}: {m.other!.size === 'skipped' ? 'skipped' : `something else, about ${num(m.other!.kcal)} kcal (rough guess)`}</span>)}
+            </p>
+          )}
         </section>
 
         {isToday && !finished && (
@@ -106,7 +149,7 @@ export default function DayView({ plan, date, slot, act }: { plan: ClientPlan; d
   );
 }
 
-/** The two weeks as a row of small rings: each fills as the day's meals are eaten. */
+/** The two weeks as a row of small rings: each fills as the day's meals are logged. */
 export function DayStrip({ plan, date, onPick }: { plan: ClientPlan; date: string; onPick: (date: string) => void }) {
   return (
     <nav className={styles.strip} aria-label="Day">
@@ -118,7 +161,7 @@ export function DayStrip({ plan, date, onPick }: { plan: ClientPlan; date: strin
               ref={(el) => { if (el && d.date === date) el.parentElement!.parentElement!.scrollLeft = i * el.parentElement!.clientWidth; }}
             >
               {dayName(d.date)[0]}
-              <span style={{ '--eaten': d.meals.filter((m) => m.eaten).length / d.meals.length } as React.CSSProperties}><b>{Number(d.date.slice(8))}</b></span>
+              <span data-tier={chargeOf(d.meals) ?? undefined} style={{ '--eaten': d.meals.filter(charges).length / d.meals.length } as React.CSSProperties}><b>{Number(d.date.slice(8))}</b></span>
             </button>
           ))}
         </div>

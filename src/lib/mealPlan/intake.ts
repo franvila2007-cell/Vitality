@@ -11,6 +11,7 @@
 import * as z from 'zod/v4';
 import type { Answers } from '@/lib/assessment/questions';
 import { INGREDIENTS } from './ingredients.data';
+import { MALTA_INGREDIENTS } from './ingredientsMalta';
 import type { Ingredient, IngredientTag } from './ingredientTypes';
 import { askClaude, type ClaudeUsage } from './claude';
 import { isVitalityForm, mealsLeftOut, personalFrom, type Personal } from './personal';
@@ -88,16 +89,28 @@ export function tagsFromRestrictionText(text: string): IngredientTag[] {
 const NUT_EXTRA_IDS = INGREDIENTS.filter((i) => i.id.startsWith('coconut')).map((i) => i.id);
 
 /** Applies the rules to the library. Pure — also used by the validator. */
-export function allowedIngredients(rules: Pick<FoodRules, 'excludedTags' | 'excludedIngredientIds' | 'excludedTerms'>): Ingredient[] {
+export function allowedIngredients(rules: Pick<FoodRules, 'excludedTags' | 'excludedIngredientIds' | 'excludedTerms'>, from: Ingredient[] = INGREDIENTS): Ingredient[] {
   const tags = new Set(rules.excludedTags);
   const ids = new Set(rules.excludedIngredientIds);
   const terms = rules.excludedTerms.map((t) => t.toLowerCase()).filter(Boolean);
-  return INGREDIENTS.filter((ing) => {
+  return from.filter((ing) => {
     if (ids.has(ing.id)) return false;
     if (ing.tags.some((t) => tags.has(t))) return false;
     const words = [ing.name, ...ing.aliases].join(' | ').toLowerCase();
     return !terms.some((t) => words.includes(t));
   });
+}
+
+/**
+ * What "My kitchen" may offer a Vitality client: their allowed ingredients plus
+ * the Maltese foods. Those weren't on the list when the food rules were read, so
+ * they're held back when a rule was unclear, or when any food of the same kind
+ * (a fish, a meat) was left out one by one.
+ */
+export function kitchenIngredients(rules: FoodRules): Ingredient[] {
+  const leftOut = new Set(INGREDIENTS.filter((i) => rules.excludedIngredientIds.includes(i.id)).flatMap((i) => i.tags));
+  const extra = rules.unclear.length ? [] : allowedIngredients(rules, MALTA_INGREDIENTS).filter((i) => !i.tags.some((t) => leftOut.has(t)));
+  return [...allowedIngredients(rules), ...extra];
 }
 
 const RulesSchema = z.object({

@@ -8,7 +8,7 @@ import AssessmentAnswers from '@/components/coach/AssessmentAnswers';
 import MealPlanStatusPicker from '@/components/coach/MealPlanStatusPicker';
 import { InboxTabs } from '@/components/coach/FormInboxes';
 import { ibfLocation } from '@/lib/mealPlan/questions';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import MealPlanDraftsPanel from '@/components/coach/MealPlanDraftsPanel';
 
 // Automated plan state, shown next to the request's own status.
@@ -39,11 +39,13 @@ function personKey(r: { full_name: string; phone: string }, byPhone: Map<string,
 // (Vitality clients) are the same list over meal_plan_requests, filtered by
 // source. Auth/role guard lives in coach/layout.tsx, and RLS
 // (meal_plan_requests_select_coach) only returns rows to the coach anyway.
-export default async function MealPlanInbox({ source, sections, title, emptyText }: {
+export default async function MealPlanInbox({ source, sections, title, emptyText, children }: {
   source: MealPlanSource;
   sections: Section[];
   title: string;
   emptyText: string;
+  /** Shown above the list */
+  children?: ReactNode;
 }) {
   const supabase = await createClient();
   const [{ data: rows, error }, counts, { data: clients }, { data: plans }] = await Promise.all([
@@ -103,6 +105,8 @@ export default async function MealPlanInbox({ source, sections, title, emptyText
           sliema || mriehel ? `Sliema ${sliema} · Mriehel ${mriehel}` : null,
         ].filter(Boolean).join(' · ')}
       </p>
+
+      {children}
 
       {source === 'ironbodyfit' && <Suspense fallback={null}><MealPlanDraftsPanel /></Suspense>}
 

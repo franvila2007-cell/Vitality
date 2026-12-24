@@ -4,15 +4,20 @@
 import { randomBytes } from 'node:crypto';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { hasClientPage } from '@/lib/mealPlan/brands';
+import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
-import { EATING_OUT, TRAINING_TIMES, type ClientPlan, type TrainingTime } from './plan';
-import { buildClientPlan, type SavedMeal } from './view';
+import { PlanSaveError } from './errors';
+import { isOtherSize, NOTE_MAX, roughKcal, type OtherSize } from './charge';
+import { EATING_OUT, plannedKcal, TRAINING_TIMES, type ClientPlan, type TrainingTime } from './plan';
+import { kitchenRuns, startKitchen } from './kitchenRuns';
+import { pricesFor } from './shops';
+import { buildClientPlan, runsLeft, type SavedKitchen, type SavedMeal } from './view';
 import { isDay, maltaToday, mondayOf, plusDays } from './week';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-/** A choice or date the client isn't allowed to save. */
-export class PlanSaveError extends Error {}
+
+export { PlanSaveError };
 
 const newToken = () => randomBytes(32).toString('base64url');
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -40,43 +45,86 @@ export async function turnLinkOff(admin: Admin, requestId: string): Promise<void
   if (error) throw error;
 }
 
+export type OffPlanMeal = { day: string; slot: string; size: OtherSize; note: string | null; kcal: number };
+export type OffPlanWeek = { requestId: string; meals: OffPlanMeal[]; /** eaten as planned in the same days */ planned: number };
+
+/** The last seven days of "I had something else", for the coach to read. Clients with the most come first; nobody is messaged. */
+export async function offPlanWeek(admin: Admin, requestIds: string[], now = new Date()): Promise<OffPlanWeek[]> {
+  if (!requestIds.length) return [];
+  const today = maltaToday(now);
+  const { data: links, error } = await admin.from('meal_plan_links').select('id, request_id').in('request_id', requestIds);
+  if (error) throw error;
+  if (!links.length) return [];
+  const { data: rows, error: rowsError } = await admin.from('meal_plan_client_meals').select('link_id, day, slot, eaten, other, other_note, other_kcal')
+    .in('link_id', links.map((l) => l.id)).gte('day', plusDays(today, -6)).lte('day', today);
+  if (rowsError) throw rowsError;
+  const slotOrder = ['breakfast', 'lunch', 'dinner'];
+  return links.map((l) => {
+    const mine = rows.filter((r) => r.link_id === l.id);
+    return {
+      requestId: l.request_id,
+      planned: mine.filter((r) => r.eaten).length,
+      meals: mine.flatMap((r): OffPlanMeal[] => (isOtherSize(r.other) ? [{ day: r.day, slot: r.slot, size: r.other, note: r.other_note, kcal: r.other_kcal ?? 0 }] : []))
+        .sort((a, b) => b.day.localeCompare(a.day) || slotOrder.indexOf(b.slot) - slotOrder.indexOf(a.slot)),
+    };
+  }).filter((w) => w.meals.length).sort((a, b) => b.meals.length - a.meals.length);
+}
+
 // ── the client's side ───────────────────────────────────────────────────────
-type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string | null; plan: ClientPlan };
+export type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string | null; plan: ClientPlan };
 
 /** The plan behind a link, or null when the link is wrong or off, the plan isn't one of Vitality's own, or no version of it is approved. */
 export async function openPlan(admin: Admin, token: string, now = new Date()): Promise<OpenPlan | null> {
   if (!TOKEN_RE.test(token)) return null;
-  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at').eq('token', token).maybeSingle();
+  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at, kitchen, shop_id').eq('token', token).maybeSingle();
   if (error) throw error;
   if (!link?.enabled) return null;
 
   const today = maltaToday(now);
-  const [request, approved, saved] = await Promise.all([
+  const monday = mondayOf(today);
+  const [request, approved, saved, runs, bought] = await Promise.all([
     admin.from('meal_plan_requests').select('source').eq('id', link.request_id).single(),
     // A plan edited after its tick can fail its checks again: then it waits for the coach, like an unapproved one.
     admin.from('meal_plans').select('id, state').eq('request_id', link.request_id).not('approved_at', 'is', null).in('status', ['ready', 'generated'])
       .order('version', { ascending: false }).limit(1).maybeSingle(),
-    admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten').eq('link_id', link.id).gte('day', mondayOf(today)).lte('day', plusDays(mondayOf(today), 13)),
+    admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten, other, other_note, other_kcal').eq('link_id', link.id).gte('day', monday).lte('day', plusDays(monday, 13)),
+    kitchenRuns(admin, link.id),
+    admin.from('meal_plan_shopping').select('week, ingredient_id').eq('link_id', link.id).eq('bought', true).in('week', [monday, plusDays(monday, 7)]),
   ]);
-  for (const r of [request, approved, saved]) if (r.error) throw r.error;
+  for (const r of [request, approved, saved, bought]) if (r.error) throw r.error;
   if (!hasClientPage(request.data!.source)) return null;
   const state = approved.data?.state as PlanState | undefined;
   if (!approved.data || !state?.recipes?.length || !state.targets || !state.intake) return null;
 
-  return {
-    linkId: link.id, planId: approved.data.id, firstOpenedAt: link.first_opened_at,
-    plan: buildClientPlan({ planId: approved.data.id, state, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today }),
-  };
+  const planId = approved.data.id;
+  const plan = buildClientPlan({
+    planId, state, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today,
+    // A rebuilt plan has its own targets and food rules: recipes made on the old one stop showing.
+    kitchen: link.kitchen as SavedKitchen | null, runs: runs.filter((r) => r.plan_id === planId), now: now.getTime(),
+  });
+  // Every run on this link counts towards the limit, also those from before a rebuild.
+  plan.kitchen.left = runsLeft(runs, now.getTime());
+  plan.shops = await pricesFor(admin, [...new Set(plan.recipes.flatMap((r) => r.ingredients.map((i) => i.id)))], today);
+  plan.shopId = plan.shops.find((s) => s.id === link.shop_id)?.id ?? plan.shops[0]?.id ?? null;
+  plan.bought = (bought.data ?? []).map((b) => `${b.week}|${b.ingredient_id}`);
+  return { linkId: link.id, planId, firstOpenedAt: link.first_opened_at, plan };
 }
 
 export type PlanAction =
   | { action: 'open' }
   | { action: 'swap'; day: string; slot: string; choice: string }
   | { action: 'eat'; day: string; slot: string; eaten: boolean }
-  | { action: 'training'; training: TrainingTime };
+  /** Had something else, or skipped it; size null undoes it */
+  | { action: 'other'; day: string; slot: string; size: OtherSize | null; note?: string }
+  | { action: 'training'; training: TrainingTime }
+  /** What they always have, and what they love, as food keys */
+  | { action: 'kitchen'; have: string[]; love: string[] }
+  | { action: 'cook_from_kitchen'; slot: string }
+  | { action: 'shop'; shop: string }
+  | { action: 'bought'; week: string; ingredient: string; bought: boolean };
 
 /** Saves one thing the client did. Swaps can only use a recipe for that meal from this client's own approved plan. */
-export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<void> {
+export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<{ kitchenRun: string } | void> {
   const b = (body ?? {}) as Record<string, unknown>;
   const now = new Date().toISOString();
   const { plan, linkId } = open;
@@ -92,18 +140,60 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
     if (error) throw error;
     return;
   }
-  if (b.action !== 'swap' && b.action !== 'eat') throw new PlanSaveError('Unknown action.');
+  if (b.action === 'kitchen') {
+    const keys = new Set(plan.kitchen.foods.map((f) => f.key));
+    const list = (v: unknown) => { if (!Array.isArray(v) || !v.every((k) => keys.has(k))) throw new PlanSaveError('That food is not on your list.'); return [...new Set(v as string[])]; };
+    const have = list(b.have);
+    const love = list(b.love).filter((k) => have.includes(k));
+    const { error } = await admin.from('meal_plan_links').update({ kitchen: { have, love, updated: plan.today }, updated_at: now }).eq('id', linkId);
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'cook_from_kitchen') {
+    const slot = plan.slots.find((s) => s.slot === b.slot)?.slot;
+    if (!slot) throw new PlanSaveError('That meal is not in this plan.');
+    return { kitchenRun: await startKitchen(admin, open, slot) };
+  }
+  if (b.action === 'shop') {
+    if (!plan.shops.some((s) => s.id === b.shop)) throw new PlanSaveError('We don’t have prices for that shop.');
+    const { error } = await admin.from('meal_plan_links').update({ shop_id: b.shop as string, updated_at: now }).eq('id', linkId);
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'bought') {
+    const monday = mondayOf(plan.today);
+    if (typeof b.bought !== 'boolean' || typeof b.ingredient !== 'string' || !INGREDIENT_BY_ID.has(b.ingredient) || ![monday, plusDays(monday, 7)].includes(b.week as string)) throw new PlanSaveError('That can’t be ticked.');
+    const { error } = await admin.from('meal_plan_shopping').upsert({ link_id: linkId, week: b.week as string, ingredient_id: b.ingredient, bought: b.bought }, { onConflict: 'link_id,week,ingredient_id' });
+    if (error) throw error;
+    return;
+  }
+  if (b.action !== 'swap' && b.action !== 'eat' && b.action !== 'other') throw new PlanSaveError('Unknown action.');
 
   const slot = plan.slots.find((s) => s.slot === b.slot)?.slot;
   if (!slot) throw new PlanSaveError('That meal is not in this plan.');
   // Yesterday is allowed so a page left open past midnight still saves to the day it shows.
-  const last = b.action === 'eat' ? plan.today : plusDays(mondayOf(plan.today), 13);
+  const last = b.action !== 'swap' ? plan.today : plusDays(mondayOf(plan.today), 13);
   if (!isDay(b.day) || b.day < plusDays(plan.today, -1) || b.day > last) throw new PlanSaveError('That day can’t be changed.');
 
   const row = { link_id: linkId, day: b.day, slot, updated_at: now };
   if (b.action === 'eat') {
     if (typeof b.eaten !== 'boolean') throw new PlanSaveError('Unknown action.');
-    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, eaten: b.eaten }, { onConflict: 'link_id,day,slot' });
+    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, eaten: b.eaten, other: null, other_note: null, other_kcal: null }, { onConflict: 'link_id,day,slot' });
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'other') {
+    if (b.size !== null && !isOtherSize(b.size)) throw new PlanSaveError('Unknown action.');
+    if (b.note !== undefined && typeof b.note !== 'string') throw new PlanSaveError('Unknown action.');
+    const note = (b.note ?? '').replace(/\s+/g, ' ').trim();
+    if (note.length > NOTE_MAX) throw new PlanSaveError('That note is too long.');
+    const meal = plan.days.find((d) => d.date === b.day)?.meals.find((m) => m.slot === slot);
+    // On a Monday, yesterday is in last week, which the page no longer holds: go by what's set aside for that meal.
+    const planned = meal ? plannedKcal(plan, meal) : plan.slots.find((s) => s.slot === slot)!.kcal;
+    const { error } = await admin.from('meal_plan_client_meals').upsert(
+      { ...row, eaten: false, other: b.size, other_note: b.size ? note || null : null, other_kcal: b.size ? roughKcal(planned, b.size) : null },
+      { onConflict: 'link_id,day,slot' },
+    );
     if (error) throw error;
     return;
   }

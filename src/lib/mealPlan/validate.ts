@@ -6,7 +6,7 @@
 import { allowedIngredients, type FoodRules } from './intake';
 import { INGREDIENT_BY_ID, recipeNutrition } from './nutrition';
 import { OPTIONS_PER_MEAL, type Recipe } from './recipes';
-import { DEFICIT, type Targets } from './targets';
+import { DEFICIT, type MealTarget, type Targets } from './targets';
 
 export type Issue = { level: 'blocker' | 'review'; message: string };
 
@@ -28,6 +28,49 @@ const TIME_RE = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?(am|pm)\b/i;
 const COOK_WITH_OLIVE_OIL_RE = /(fry|fried|roast|bake|sear|saut[eé]|grill|cook|brown|pan)[^.;]{0,40}\bolive oil\b|\bolive oil\b[^.;]{0,25}(fry|roast|bake|sear|saut[eé]|grill|cook|brown)/i;
 
 const wordIn = (text: string, word: string) => new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(text);
+
+const FREE_FROM = /\b(lactose|dairy|nut|gluten|egg|milk)[- ]?free\b|\bplant[- ]based\b|\bvegan\b|\bnon[- ]dairy\b|\bsubstitute\b|\b(almond|oat|soy|soya|rice|cashew) (milk|yogh?urt|cheese)\b/i;
+
+const collect = () => {
+  const issues: Issue[] = [];
+  return { issues, blocker: (message: string) => { issues.push({ level: 'blocker', message }); }, review: (message: string) => { issues.push({ level: 'review', message }); } };
+};
+
+/** Whether a recipe keeps to a client's food rules, worked out from scratch. */
+export function foodRuleIssues(r: Recipe, rules: FoodRules, allowed: ReadonlySet<string>): Issue[] {
+  const { issues, blocker, review } = collect();
+  const excludedTags = new Set(rules.excludedTags);
+  for (const it of r.fit.items) {
+    const ing = INGREDIENT_BY_ID.get(it.ingredientId);
+    if (!ing) { blocker(`"${r.name}" uses an unknown ingredient (${it.ingredientId}).`); continue; }
+    if (!allowed.has(ing.id) || ing.tags.some((t) => excludedTags.has(t))) blocker(`"${r.name}" contains ${ing.name}, which this client can't have.`);
+    if (it.grams < ing.minG || it.grams > ing.maxG) review(`"${r.name}": ${it.grams} g of ${ing.name} is outside the usual ${ing.minG}–${ing.maxG} g.`);
+  }
+  const text = `${r.name}. ${r.method}`;
+  if (FREE_FROM.test(text)) blocker(`"${r.name}" uses a "free-from" substitute — excluded foods should simply be left out. Press "New recipe".`);
+  for (const term of rules.excludedTerms) if (wordIn(text, term)) blocker(`"${r.name}" mentions "${term}", which the client asked to avoid.`);
+  for (const style of rules.avoidDishStyles) {
+    const key = style.toLowerCase().replace(/\b(traditional|food|foods|dishes|dish|cuisine|style)\b/g, '').trim();
+    if (key.length >= 3 && wordIn(text, key)) blocker(`"${r.name}" looks like ${style}, which the client asked to avoid.`);
+  }
+  return issues;
+}
+
+/** Whether a recipe hits its meal's numbers and its method is sound. */
+export function qualityIssues(r: Recipe, meal: MealTarget | undefined): Issue[] {
+  const { issues, blocker, review } = collect();
+  if (!r.mainProteinId) blocker(`"${r.name}" has no main protein.`);
+  if (meal && !r.fit.ok) review(`"${r.name}" is ${Math.round(r.fit.nutrition.exact.kcal)} kcal against the ${meal.kcal} kcal ${meal.label.toLowerCase()} target.`);
+  if (meal && Math.abs(r.fit.proteinOffPct) > 0.2) review(`"${r.name}" has ${Math.round(r.fit.nutrition.exact.protein)} g protein against the ${meal.protein} g ${meal.label.toLowerCase()} target.`);
+  if (!r.method.trim() || r.method.length > 450) review(`"${r.name}" needs a short method.`);
+  if (COOK_WITH_OLIVE_OIL_RE.test(r.method)) blocker(`"${r.name}" cooks with olive oil — olive oil is for raw use only.`);
+  if (TIME_RE.test(`${r.name} ${r.method}`)) blocker(`"${r.name}" mentions a clock time.`);
+  // Nutrition must be exactly what the USDA library gives for these grams.
+  const again = recipeNutrition(r.fit.items).display;
+  const shown = r.fit.nutrition.display;
+  if (again.kcal !== shown.kcal || again.protein !== shown.protein || again.carbs !== shown.carbs || again.fat !== shown.fat) blocker(`"${r.name}" nutrition doesn't match its ingredients.`);
+  return issues;
+}
 
 export function validatePlan(plan: PlanForValidation): Issue[] {
   const issues: Issue[] = [];
@@ -56,40 +99,10 @@ export function validatePlan(plan: PlanForValidation): Issue[] {
     for (const r of recipes) if (/\b(breakfast|brunch|snack)\b/i.test(`${r.name} ${r.method}`)) blocker(`"${r.name}" mentions breakfast or a snack in a ${slots.length}-meal plan.`);
   }
 
-  // ── Exclusions (re-checked from scratch) ───────────────────────────────
-  const FREE_FROM = /\b(lactose|dairy|nut|gluten|egg|milk)[- ]?free\b|\bplant[- ]based\b|\bvegan\b|\bnon[- ]dairy\b|\bsubstitute\b|\b(almond|oat|soy|soya|rice|cashew) (milk|yogh?urt|cheese)\b/i;
+  // ── Exclusions (re-checked from scratch), then recipe quality ──────────
   const allowed = new Set(allowedIngredients(rules).map((i) => i.id));
-  const excludedTags = new Set(rules.excludedTags);
-  for (const r of recipes) {
-    for (const it of r.fit.items) {
-      const ing = INGREDIENT_BY_ID.get(it.ingredientId);
-      if (!ing) { blocker(`"${r.name}" uses an unknown ingredient (${it.ingredientId}).`); continue; }
-      if (!allowed.has(ing.id) || ing.tags.some((t) => excludedTags.has(t))) blocker(`"${r.name}" contains ${ing.name}, which this client can't have.`);
-      if (it.grams < ing.minG || it.grams > ing.maxG) review(`"${r.name}": ${it.grams} g of ${ing.name} is outside the usual ${ing.minG}–${ing.maxG} g.`);
-    }
-    const text = `${r.name}. ${r.method}`;
-    if (FREE_FROM.test(text)) blocker(`"${r.name}" uses a "free-from" substitute — excluded foods should simply be left out. Press "New recipe".`);
-    for (const term of rules.excludedTerms) if (wordIn(text, term)) blocker(`"${r.name}" mentions "${term}", which the client asked to avoid.`);
-    for (const style of rules.avoidDishStyles) {
-      const key = style.toLowerCase().replace(/\b(traditional|food|foods|dishes|dish|cuisine|style)\b/g, '').trim();
-      if (key.length >= 3 && wordIn(text, key)) blocker(`"${r.name}" looks like ${style}, which the client asked to avoid.`);
-    }
-  }
-
-  // ── Recipe quality ─────────────────────────────────────────────────────
-  for (const r of recipes) {
-    const meal = targets.meals.find((m) => m.slot === r.slot);
-    if (!r.mainProteinId) blocker(`"${r.name}" has no main protein.`);
-    if (meal && !r.fit.ok) review(`"${r.name}" is ${Math.round(r.fit.nutrition.exact.kcal)} kcal against the ${meal.kcal} kcal ${meal.label.toLowerCase()} target.`);
-    if (meal && Math.abs(r.fit.proteinOffPct) > 0.2) review(`"${r.name}" has ${Math.round(r.fit.nutrition.exact.protein)} g protein against the ${meal.protein} g ${meal.label.toLowerCase()} target.`);
-    if (!r.method.trim() || r.method.length > 450) review(`"${r.name}" needs a short method.`);
-    if (COOK_WITH_OLIVE_OIL_RE.test(r.method)) blocker(`"${r.name}" cooks with olive oil — olive oil is for raw use only.`);
-    if (TIME_RE.test(`${r.name} ${r.method}`)) blocker(`"${r.name}" mentions a clock time.`);
-    // Nutrition must be exactly what the USDA library gives for these grams.
-    const again = recipeNutrition(r.fit.items).display;
-    const shown = r.fit.nutrition.display;
-    if (again.kcal !== shown.kcal || again.protein !== shown.protein || again.carbs !== shown.carbs || again.fat !== shown.fat) blocker(`"${r.name}" nutrition doesn't match its ingredients.`);
-  }
+  for (const r of recipes) issues.push(...foodRuleIssues(r, rules, allowed));
+  for (const r of recipes) issues.push(...qualityIssues(r, targets.meals.find((m) => m.slot === r.slot)));
 
   const oatRecipes = recipes.filter((r) => r.fit.items.some((i) => i.ingredientId === 'oats'));
   if (oatRecipes.length > 1) review(`${oatRecipes.length} recipes use oats — keep it to one at most.`);

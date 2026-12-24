@@ -4,12 +4,20 @@
 import { createHash } from 'node:crypto';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Recipe } from '@/lib/mealPlan/recipes';
+import { kitchenIngredients } from '@/lib/mealPlan/intake';
+import { toBuy } from '@/lib/mealPlan/kitchen';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import { stepsOf } from '@/lib/mealPlan/steps';
+import { isOtherSize } from './charge';
+import { foodKey, foodsFrom, plain } from './foods';
 import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type TrainingTime } from './plan';
-import { fillWeek, plusDays, weekday, weekOf } from './week';
+import { fillWeek, maltaToday, plusDays, weekday, weekOf } from './week';
 
-export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean };
+export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null };
+
+/** One press of "Make my recipes" */
+export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; created_at: string };
+export type SavedKitchen = { have?: string[]; love?: string[]; updated?: string };
 
 /**
  * A recipe's id on the client page: its meal and exact ingredients. Fixing a
@@ -25,20 +33,22 @@ export function recipeKeys(recipes: Recipe[]): string[] {
   });
 }
 
-/** A food the way a person says it, not the way a kitchen scale needs it: "white rice (dry)" → "rice", "plain 0% Greek yoghurt" → "Greek yoghurt", "cod fillet" → "cod". */
-export const plain = (name: string) => name
-  .replace(/\s*\([^)]*\)/g, '').split(',')[0]
-  .replace(/\b(plain|boneless|skinless|peeled|tinned|frozen|fresh|ground|lean|soft|pure|extra virgin|(full|low|part)-(fat|skim)|semi-skimmed|rolled|white(?= rice)|in (water|olive oil))\b/gi, '')
-  .replace(/\d+([–-]\d+)?%( fat)?/g, '').replace(/ fillets?$/, '')
-  .replace(/\s+/g, ' ').trim();
-
 /** The foods they like in a recipe, the main ones first. */
 function likedIn(r: Recipe, liked: Set<string>): string[] {
   const rank = (id: string) => (id === r.mainProteinId ? 0 : id === r.mainCarbId ? 1 : 2);
   return r.fit.items.map((i) => i.ingredientId).filter((id) => liked.has(id)).sort((a, b) => rank(a) - rank(b));
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string }): ClientPlan {
+/** A run that never finished counts as failed after this long. */
+export const RUN_LIMIT_MS = 6 * 60_000;
+export const RUNS_A_DAY = 4;
+export const RUNS_A_WEEK = 12;
+export function runsLeft(runs: { created_at: string }[], now: number): number {
+  const since = (ms: number) => runs.filter((r) => Date.parse(r.created_at) > now - ms).length;
+  return Math.max(0, Math.min(RUNS_A_DAY - since(86_400_000), RUNS_A_WEEK - since(7 * 86_400_000)));
+}
+
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number }): ClientPlan {
   const { state, today } = p;
   const keys = recipeKeys(state.recipes!);
   // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
@@ -53,22 +63,50 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     const food = inDish[0] === r.mainProteinId ? inDish[0] : (inName ?? inDish[0]);
     return food ? `Picked because you like ${nameOf(food)}.` : null;
   };
+  const slotNames = new Set<string>(state.targets!.meals.map((m) => m.slot));
   const uses = new Map<string, number>();
   // Counted by everyday name, so three kinds of Greek yoghurt are one food. What the dish is built on counts most.
   for (const r of state.recipes!) new Set(likedIn(r, liked).map((id) => (id === r.mainProteinId ? `3${nameOf(id)}` : `1${nameOf(id)}`))).forEach((x) => uses.set(x.slice(1), (uses.get(x.slice(1)) ?? 0) + Number(x[0])));
   const likes = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name);
 
-  const recipes: ClientRecipe[] = state.recipes!.map((r, i) => {
+  const view = (r: Recipe, key: string, photo: string | null, extra: Pick<ClientRecipe, 'why' | 'kitchen'>): ClientRecipe => {
     const d = r.fit.nutrition.display;
     return {
-      key: keys[i], slot: r.slot, name: r.name,
-      photo: state.photos?.[r.name]?.url ?? null,
-      why: why(r),
+      key, slot: r.slot, name: r.name,
+      photo, ...extra,
       kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat,
-      ingredients: r.fit.nutrition.items.map((it) => ({ name: it.name, grams: it.grams < 5 ? null : it.grams })),
+      ingredients: r.fit.nutrition.items.map((it) => {
+        const ing = INGREDIENT_BY_ID.get(it.ingredientId)!;
+        return { id: it.ingredientId, food: foodKey(ing), name: it.name, group: ing.category, grams: it.grams < 5 ? null : it.grams };
+      }),
       steps: stepsOf(r),
     };
-  });
+  };
+  const recipes = state.recipes!.map((r, i) => view(r, keys[i], state.photos?.[r.name]?.url ?? null, { why: why(r), kitchen: null }));
+
+  // ── my kitchen ──────────────────────────────────────────────────────────
+  const mine = kitchenIngredients(state.intake!.rules);
+  const canHave = new Set(mine.map((i) => i.id));
+  const foods = foodsFrom(mine);
+  const known = (list: unknown) => (Array.isArray(list) ? foods.filter((f) => list.includes(f.key)).map((f) => f.key) : []);
+  const have = known(p.kitchen?.updated ? p.kitchen.have : [...liked].map((id) => foodKey(INGREDIENT_BY_ID.get(id)!)));
+  const atHome = mine.filter((i) => have.includes(foodKey(i))).map((i) => i.id);
+  const runs = [...(p.runs ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const now = p.now ?? Date.now();
+  const making = runs.find((r) => r.status === 'making' && Date.parse(r.created_at) > now - RUN_LIMIT_MS);
+  const theirs = new Set(recipes.map((r) => r.key));
+  for (const run of runs) {
+    const list = (run.recipes ?? []) as Recipe[];
+    const photos = (run.photos ?? {}) as Record<string, string | null>;
+    recipeKeys(list).forEach((key, i) => {
+      const r = list[i];
+      // Checked when it was written; the food rules are checked once more here, every time.
+      if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
+      theirs.add(key);
+      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), toBuy: toBuy(r, atHome).map(nameOf) } }));
+    });
+  }
+
   const slots = state.targets!.meals.map((m) => ({ slot: m.slot, label: m.label, kcal: m.kcal }));
   const week = fillWeek(slots.map((s) => state.recipes!.flatMap((r, i) => (r.slot === s.slot ? [{ key: keys[i], mainProteinId: r.mainProteinId }] : []))));
   const saved = new Map(p.saved.map((s) => [`${s.day}|${s.slot}`, s]));
@@ -78,10 +116,11 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     meals: slots.map((s, i): ClientMeal => {
       const row = saved.get(`${date}|${s.slot}`);
       // After a rebuild the old plan's recipes are gone: a swap only counts if it
-      // was made on this plan and still points at one of its recipes. Eating out
-      // and eaten ticks don't depend on the recipe, so they stay.
+      // was made on this plan and still points at one of its recipes. Eating out,
+      // eaten ticks and "something else" don't depend on the recipe, so they stay.
       const swapOk = row?.choice === EATING_OUT || (row?.choice_plan_id === p.planId && recipes.some((r) => r.key === row.choice && r.slot === s.slot));
-      return { slot: s.slot, choice: swapOk ? row!.choice! : week[i][weekday(date)], eaten: row?.eaten ?? false };
+      return { slot: s.slot, choice: swapOk ? row!.choice! : week[i][weekday(date)], eaten: row?.eaten ?? false,
+        other: row && !row.eaten && isOtherSize(row.other) ? { size: row.other, note: row.other_note, kcal: row.other_kcal ?? 0 } : null };
     }),
   }));
 
@@ -91,5 +130,13 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     usualTraining: personal?.usualTraining ?? null,
     today, slots, recipes, days,
     training: (TRAINING_TIMES as readonly string[]).includes(p.training ?? '') ? (p.training as TrainingTime) : null,
+    kitchen: {
+      foods, have, love: p.kitchen?.updated ? known(p.kitchen.love).filter((k) => have.includes(k)) : have,
+      updated: p.kitchen?.updated ?? null,
+      making: making ? (making.slot as ClientMeal['slot']) : null,
+      failed: !making && runs[0] && runs[0].status !== 'done' && Date.parse(runs[0].created_at) > now - 3_600_000 ? (runs[0].slot as ClientMeal['slot']) : null,
+      left: runsLeft(runs, now),
+    },
+    shops: [], shopId: null, bought: [],
   };
 }
