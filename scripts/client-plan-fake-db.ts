@@ -4,12 +4,13 @@
 type Row = Record<string, unknown>;
 export type FakeDb = Record<string, Row[]>;
 
-const KEYS: Record<string, string[]> = { meal_plan_links: ['id'], meal_plan_client_meals: ['link_id', 'day', 'slot'], meal_plans: ['id'], meal_plan_requests: ['id'], profiles: ['id'], meal_plan_kitchen_runs: ['id'], meal_plan_shopping: ['link_id', 'week', 'ingredient_id'], shops: ['id'], shop_products: ['shop_id', 'ingredient_id'] };
+const KEYS: Record<string, string[]> = { meal_plan_links: ['id'], meal_plan_client_meals: ['link_id', 'day', 'slot'], meal_plans: ['id'], meal_plan_requests: ['id'], profiles: ['id'], meal_plan_kitchen_runs: ['id'], meal_plan_shopping: ['link_id', 'week', 'ingredient_id'], shops: ['id'], shop_products: ['shop_id', 'ingredient_id'], shop_branches: ['id'] };
 const DEFAULTS: Record<string, () => Row> = {
   meal_plan_links: () => ({ id: crypto.randomUUID(), enabled: true, training: null, first_opened_at: null, last_opened_at: null, kitchen: {}, shop_id: null }),
   meal_plan_kitchen_runs: () => ({ status: 'making', recipes: [], photos: {}, usage: [], created_at: new Date().toISOString() }),
   meal_plan_shopping: () => ({ bought: true }),
-  shops: () => ({ live: false }),
+  shops: () => ({ live: false, kind: 'supermarket', status: 'not_asked', website: null, online_shop: null, contact_email: null, contact_phone: null, contact_note: null }),
+  shop_branches: () => ({ id: crypto.randomUUID(), address: null, lat: null, lng: null, hours: null, sources: [], confirmed: false, from_osm: false, hidden: false, note: null, edited: false }),
   meal_plan_client_meals: () => ({ choice: null, choice_plan_id: null, eaten: false, other: null, other_note: null, other_kcal: null }),
 };
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -34,7 +35,7 @@ export function handle(db: FakeDb, req: { method: string; url: string; headers: 
   const rows = db[table];
   if (!rows) return json({ code: 'PGRST205', message: `no table ${table}` }, 404);
   const p = url.searchParams;
-  const reserved = new Set(['select', 'order', 'limit', 'on_conflict', 'columns']);
+  const reserved = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
   const found = rows.filter((r) => [...p].every(([k, v]) => reserved.has(k) || matches(r, k, v)));
   const prefer = req.headers.get('prefer') ?? '';
 
@@ -42,7 +43,8 @@ export function handle(db: FakeDb, req: { method: string; url: string; headers: 
     const [col, dir] = (p.get('order') ?? '').split('.');
     if (col) found.sort((a, b) => (typeof a[col] === 'number' ? Number(a[col]) - Number(b[col]) : String(a[col]).localeCompare(String(b[col]))) * (dir === 'desc' ? -1 : 1));
     const cols = (p.get('select') ?? '*').split(',').map((c) => c.trim());
-    const out = found.slice(0, Number(p.get('limit') ?? found.length)).map((r) => (cols[0] === '*' ? r : Object.fromEntries(cols.map((c) => [c, r[c] ?? null]))));
+    const from = Number(p.get('offset') ?? 0);
+    const out = found.slice(from, from + Number(p.get('limit') ?? found.length)).map((r) => (cols[0] === '*' ? r : Object.fromEntries(cols.map((c) => [c, r[c] ?? null]))));
     if (!(req.headers.get('accept') ?? '').includes('vnd.pgrst.object')) return json(out);
     return out.length === 1 ? json(out[0]) : json({ code: 'PGRST116', message: 'not one row' }, 406);
   }

@@ -398,9 +398,14 @@ export type Database = {
         { bought?: boolean }
       >;
       shops: Table<
-        { id: string; name: string; live: boolean; created_at: string },
-        { id: string; name: string; live?: boolean },
-        { name?: string; live?: boolean }
+        { id: string; name: string; live: boolean; created_at: string; kind: string; status: string; website: string | null; online_shop: boolean | null; contact_email: string | null; contact_phone: string | null; contact_note: string | null },
+        { id: string; name: string; live?: boolean; kind?: string; status?: string; website?: string | null; online_shop?: boolean | null; contact_email?: string | null; contact_phone?: string | null; contact_note?: string | null },
+        { name?: string; live?: boolean; kind?: string; status?: string; website?: string | null; online_shop?: boolean | null; contact_email?: string | null; contact_phone?: string | null; contact_note?: string | null }
+      >;
+      shop_branches: Table<
+        { id: string; key: string; shop_id: string; name: string; address: string | null; town: string; island: string; lat: number | null; lng: number | null; hours: string | null; sources: string[]; confirmed: boolean; checked_on: string; from_osm: boolean; hidden: boolean; note: string | null; edited: boolean; updated_at: string },
+        { id?: string; key: string; shop_id: string; name: string; address?: string | null; town: string; island: string; lat?: number | null; lng?: number | null; hours?: string | null; sources?: string[]; confirmed?: boolean; checked_on: string; from_osm?: boolean; hidden?: boolean; note?: string | null; edited?: boolean; updated_at?: string },
+        { shop_id?: string; name?: string; address?: string | null; town?: string; island?: string; lat?: number | null; lng?: number | null; hours?: string | null; sources?: string[]; confirmed?: boolean; checked_on?: string; from_osm?: boolean; hidden?: boolean; note?: string | null; edited?: boolean; updated_at?: string }
       >;
       shop_products: Table<
         { shop_id: string; ingredient_id: string; name: string; pack_g: number; price_cents: number; by_weight: boolean; checked_on: string; updated_at: string },

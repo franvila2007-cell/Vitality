@@ -68,7 +68,6 @@ function Import({ shop, foods, onSave, onClose }: { shop: ShopRow; foods: Food[]
 
 export default function ShopPrices({ shops, foods, sheet }: { shops: ShopRow[]; foods: Food[]; sheet: string }) {
   const router = useRouter();
-  const [name, setName] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const post = async (body: object) => {
@@ -99,12 +98,8 @@ export default function ShopPrices({ shops, foods, sheet }: { shops: ShopRow[]; 
             {open === s.id && <Import shop={s} foods={foods} onClose={() => setOpen(null)} onSave={(rows) => post({ action: 'prices', shop: s.id, rows: rows.map((r) => ({ foodId: r.foodId, product: r.product, packG: r.packG, cents: r.cents, byWeight: r.byWeight })) })} />}
           </li>
         ))}
-        {!shops.length && <li className="text-sm text-neutral-400">No shops yet.</li>}
+        {!shops.length && <li className="text-sm text-neutral-400">No shop has agreed yet. Mark one as Agreed in All shops and it shows here.</li>}
       </ul>
-      <form className="mt-4 flex gap-2" onSubmit={async (e) => { e.preventDefault(); if (await post({ action: 'add', name })) setName(''); }}>
-        <input aria-label="Shop name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Shop name" className="min-w-0 flex-1 rounded-lg border border-border px-3 py-2 text-sm" />
-        <button className={primary} disabled={name.trim().length < 2}>Add shop</button>
-      </form>
     </>
   );
 }

@@ -14,7 +14,7 @@ export default function VPlansPage() {
       title="V Plans"
       emptyText="No V Plan requests yet. Send your clients the /vitality-meal-plan link."
     >
-      <p className="mb-3 text-sm"><Link href="/coach/shop-prices" className="font-medium text-brand-dark hover:underline">Shop prices →</Link></p>
+      <p className="mb-3 flex gap-5 text-sm"><Link href="/coach/shops" className="font-medium text-brand-dark hover:underline">Shops in Malta and Gozo →</Link><Link href="/coach/shop-prices" className="font-medium text-brand-dark hover:underline">Shop prices →</Link></p>
       <Suspense fallback={null}><PlanSomethingElse /></Suspense>
     </MealPlanInbox>
   );

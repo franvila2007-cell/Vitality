@@ -14,7 +14,7 @@ export const metadata = { title: 'Shop prices · Vitality' };
 // Coach-role guard lives in coach/layout.tsx.
 export default async function ShopPricesPage() {
   const admin = createAdminClient();
-  const { data: shops, error } = await admin.from('shops').select('id, name, live').order('name');
+  const { data: shops, error } = await admin.from('shops').select('id, name, live').eq('status', 'agreed').order('name');
   if (error) throw error;
   const fresh = plusDays(maltaToday(), -PRICE_DAYS);
   const rows: ShopRow[] = await Promise.all(shops.map(async (s) => {
@@ -26,6 +26,7 @@ export default async function ShopPricesPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 page-fade-in">
       <Link href="/coach/v-plans" className="text-2xs text-neutral-500 hover:underline">← V Plans</Link>
+      <Link href="/coach/shops" className="ml-4 text-2xs font-medium text-brand-dark hover:underline">All shops →</Link>
       <h1 className="mt-2 text-h1 font-semibold">Shop prices</h1>
       <p className="mb-5 text-sm text-neutral-500">Clients see these on their shopping list, with the shop&rsquo;s name and the date. Only add prices a shop has agreed to share. Prices older than {PRICE_DAYS} days stop showing by themselves.</p>
       <ShopPrices shops={rows} foods={foods} sheet={priceSheet()} />
