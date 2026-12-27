@@ -1,5 +1,5 @@
 import type { P2027MemberRow } from '@/lib/supabase/database.types';
-import { RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
+import { goalLabel, RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
 
 // A member's onboarding form, written for a coach to take in quickly: their
 // goal, the things to watch out for, then every answer in short grouped cards.
@@ -31,7 +31,7 @@ export function watchOuts(m: P2027MemberRow): Watch[] {
 }
 
 export default function Onboarding({ m, open, photos }: { m: P2027MemberRow; open: boolean; photos: React.ReactNode }) {
-  const goal = m.main_goal === 'Other' && m.main_goal_other ? m.main_goal_other : m.main_goal;
+  const goal = goalLabel(m);
   const watch = watchOuts(m);
   const training = m.training_days === '0' ? 'Not training' : `${m.training_days} ${m.training_days === '1' ? 'day' : 'days'} a week`;
   return (

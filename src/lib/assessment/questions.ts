@@ -229,6 +229,12 @@ export const SECTIONS: Section[] = [
   },
 ];
 
+/** A pick-several answer as text ("Fat loss, Muscle gain"). Older answers were a single choice. */
+export const answerText = (v: Answers[string] | undefined): string => (Array.isArray(v) ? v.join(', ') : v ?? '').trim();
+/** The other way round: the separate picks, from an array or from saved text. */
+export const answerPicks = (v: Answers[string] | null | undefined): string[] =>
+  (Array.isArray(v) ? v : (v ?? '').split(', ')).map((x) => x.trim()).filter(Boolean);
+
 export const MAX_TEXT = 300;
 export const MAX_TEXTAREA = 4000;
 

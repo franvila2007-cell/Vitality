@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { P2027MemberRow } from '@/lib/supabase/database.types';
-import type { Answers } from '@/lib/assessment/questions';
+import { answerPicks, type Answers } from '@/lib/assessment/questions';
 import { clientSetupFromAssessment } from '@/lib/assessment/clientSetup';
 import { DEFAULT_HABITS } from '@/lib/coach/defaultHabits';
 import { markContactWon } from '@/lib/crm/ingest';
@@ -47,7 +47,8 @@ function startingSetup(m: P2027MemberRow) {
     weight: String(m.weight_kg), height: String(m.height_cm), dob: dob.toISOString().slice(0, 10),
     sex: m.gender === 'Male' ? 'Male' : 'Female',
     trains: train ? 'Yes' : 'No', training_days: m.training_days,
-    goals: m.main_goal === 'Muscle gain' ? ['Muscle gain'] : ['Fat loss'],
+    // Fat loss wins when they picked both; muscle gain only counts on its own.
+    goals: answerPicks(m.main_goal).includes('Muscle gain') && !answerPicks(m.main_goal).includes('Fat loss') ? ['Muscle gain'] : ['Fat loss'],
   };
   return clientSetupFromAssessment(a);
 }

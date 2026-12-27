@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import type { Answers } from '@/lib/assessment/questions';
+import { answerPicks, answerText, type Answers } from '@/lib/assessment/questions';
 import { clientSetupFromAssessment, type ClientSetup } from '@/lib/assessment/clientSetup';
 import { ACTIVITY_META, BRAND_META, CLIENT_TYPE_META, FORM_INBOX, SOURCE_META, STAGE_META, clientType, sourceLabel, waLink } from '@/lib/crm/constants';
 import { weightProgress } from '@/lib/crm/progress';
@@ -48,7 +48,7 @@ export default async function CrmContactPage({ params }: { params: Promise<{ id:
       const w = Number(a.weight) || 0;
       setup = {
         fullName: c.full_name, email: c.email, startWeight: w, goalWeight: w,
-        goalType: a.goal === 'Build muscle' ? 'gain' : 'lose',
+        goalType: answerPicks(a.goal).includes('Build muscle') && !answerPicks(a.goal).includes('Lose fat') ? 'gain' : 'lose',
         calories: 2000, proteinG: 150, carbsG: 200, fatG: 65,
       };
     }
@@ -234,7 +234,7 @@ export default async function CrmContactPage({ params }: { params: Promise<{ id:
                     {(['interest', 'goal', 'heard'] as const).filter((k) => meta.answers![k]).map((k) => (
                       <div key={k} className="contents">
                         <dt className="text-neutral-400">{k === 'heard' ? 'Heard via' : k[0].toUpperCase() + k.slice(1)}</dt>
-                        <dd className="text-neutral-700">{String(meta.answers![k])}</dd>
+                        <dd className="text-neutral-700">{answerText(meta.answers![k] as string | string[])}</dd>
                       </div>
                     ))}
                   </dl>

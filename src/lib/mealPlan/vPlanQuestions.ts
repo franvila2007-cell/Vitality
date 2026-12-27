@@ -18,8 +18,8 @@ export const V_PLAN_SECTIONS: Section[] = [
       { id: 'height', type: 'number', label: 'Height', required: true, unit: 'cm', min: 100, max: 250, half: true },
       { id: 'weight', type: 'number', label: 'Current weight', required: true, unit: 'kg', min: 30, max: 350, step: 0.1, half: true },
       {
-        id: 'goal', type: 'choice', label: 'What is the main goal of this meal plan?', required: true,
-        options: ['Lose fat', 'Build muscle', 'Lose fat & build muscle', 'Improve performance', 'Better health & energy'],
+        id: 'goal', type: 'multi', label: 'What are the main goals of this meal plan?', hint: 'Select all that apply.', required: true,
+        options: ['Lose fat', 'Build muscle', 'Improve performance', 'Better health & energy'],
       },
       ...HEARD_QUESTIONS,
     ],

@@ -1,4 +1,4 @@
-import type { Section } from '@/lib/assessment/questions';
+import { answerPicks, type Section } from '@/lib/assessment/questions';
 
 // Project 2027 question schemas. The public forms render from these, the API
 // routes re-validate against them, and the coach pages print answers from them.
@@ -32,7 +32,7 @@ export const ONBOARDING_SECTIONS: Section[] = [
     id: 'goal',
     title: 'Your goal',
     questions: [
-      { id: 'main_goal', type: 'choice', label: 'What is your main goal?', required: true, options: ['Fat loss', 'Muscle gain', 'Performance', 'Health and habits', 'Other'] },
+      { id: 'main_goal', type: 'multi', label: 'What are your main goals?', hint: 'Select all that apply.', required: true, options: ['Fat loss', 'Muscle gain', 'Performance', 'Health and habits', 'Other'] },
       { id: 'main_goal_other', type: 'text', label: 'Tell us your goal', required: true, when: { id: 'main_goal', is: 'Other' } },
       { id: 'agreed_goal', type: 'textarea', label: 'The goal we agreed on our call', required: true, placeholder: 'e.g. Lose 8 kg and fit into my old jeans by April' },
       { id: 'why_it_matters', type: 'textarea', label: 'Why does this matter to you?', required: true },
@@ -127,3 +127,7 @@ export const CHECKIN_SECTIONS: Section[] = [
 
 /** Plain labels for the coach profile (onboarding answers, in order). */
 export const RESTRICTIVE_LABEL: Record<string, string> = { yes: 'Yes', no: 'No', discuss: 'Prefers to discuss on a call' };
+
+/** A member's goals for the coach, with their own words in place of "Other". */
+export const goalLabel = (m: { main_goal: string; main_goal_other: string | null }) =>
+  answerPicks(m.main_goal).map((g) => (g === 'Other' && m.main_goal_other ? m.main_goal_other : g)).join(', ');

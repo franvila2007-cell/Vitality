@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import P2027Tabs from '@/components/project2027/coach/P2027Tabs';
 import { prettyDate, P2027_START, P2027_END } from '@/lib/project2027/config';
 import { summarise, timingFor, type MemberSummary } from '@/lib/project2027/stats';
+import { goalLabel } from '@/lib/project2027/questions';
 import FlagChips from '@/components/project2027/coach/FlagChips';
 
 // Project 2027: everyone who filled in the onboarding. Coach-only via
@@ -59,7 +60,7 @@ function MemberRow({ r, dueWeek, isSunday }: { r: MemberSummary; dueWeek: number
           {m.status !== 'active' && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-3xs font-medium capitalize text-neutral-500">{m.status}</span>}
         </div>
         <div className="text-2xs text-neutral-500 mt-0.5">
-          {m.main_goal === 'Other' && m.main_goal_other ? m.main_goal_other : m.main_goal}
+          {goalLabel(m)}
           {' · '}start {kg(Number(m.weight_kg))} → latest {kg(r.latestWeight)}
         </div>
         <div className="text-2xs text-neutral-400 mt-0.5">

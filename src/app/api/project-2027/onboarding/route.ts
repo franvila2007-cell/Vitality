@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { answerText } from '@/lib/assessment/questions';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { ONBOARDING_SECTIONS } from '@/lib/project2027/questions';
 import { PHOTO_SLOTS } from '@/lib/project2027/config';
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
     weight_kg: n('weight_kg')!,
     waist_cm: n('waist_cm'),
     photo_paths: photoPaths,
-    main_goal: s('main_goal')!,
+    main_goal: answerText(clean.main_goal),
     main_goal_other: s('main_goal_other'),
     agreed_goal: s('agreed_goal')!,
     why_it_matters: s('why_it_matters')!,

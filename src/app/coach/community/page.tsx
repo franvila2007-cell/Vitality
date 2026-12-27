@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { getInboxCounts } from '@/lib/coach/formInboxes';
 import { InboxTabs } from '@/components/coach/FormInboxes';
+import { answerPicks } from '@/lib/assessment/questions';
 import { AREAS, average, scoreColour, weakest } from '@/lib/community/questions';
 
 // Free community check-ups from the public /community form. Auth/role guard lives in
@@ -35,7 +36,7 @@ export default async function CommunityPage() {
   const goals = new Map<string, number>();
   for (const p of people) {
     if (p.answers.struggle) struggles.set(p.answers.struggle, (struggles.get(p.answers.struggle) ?? 0) + 1);
-    if (p.answers.goal) goals.set(p.answers.goal, (goals.get(p.answers.goal) ?? 0) + 1);
+    for (const g of answerPicks(p.answers.goal)) goals.set(g, (goals.get(g) ?? 0) + 1);
   }
   const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1]);
 
@@ -101,7 +102,7 @@ export default async function CommunityPage() {
                   ))}
                 </div>
                 <dl className="grid gap-2 text-sm">
-                  <div><dt className="text-2xs text-neutral-400">Main goal</dt><dd>{r.answers.goal || '-'}</dd></div>
+                  <div><dt className="text-2xs text-neutral-400">Main goals</dt><dd>{r.answers.goal || '-'}</dd></div>
                   <div><dt className="text-2xs text-neutral-400">Struggles with most</dt><dd>{r.answers.struggle || '-'}</dd></div>
                   {r.answers.message && <div><dt className="text-2xs text-neutral-400">What would help them most</dt><dd className="whitespace-pre-wrap">{r.answers.message}</dd></div>}
                 </dl>

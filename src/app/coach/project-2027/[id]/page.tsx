@@ -9,7 +9,7 @@ import { PHOTO_BUCKET, P2027_WEEKS, prettyDate } from '@/lib/project2027/config'
 import { byWeek, callsHeld, creditFor, summarise, timingFor } from '@/lib/project2027/stats';
 import Onboarding from '@/components/project2027/coach/Onboarding';
 import { MarkSeen, NewChip } from '@/components/project2027/coach/Seen';
-import { RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
+import { goalLabel, RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
 import { waLink } from '@/lib/crm/constants';
 
 // One Project 2027 member: onboarding answers, every check-in as a timeline, a
@@ -41,7 +41,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
     for (const u of data ?? []) if (u.path && u.signedUrl) urls.set(u.path, u.signedUrl);
   }
 
-  const goal = m.main_goal === 'Other' && m.main_goal_other ? m.main_goal_other : m.main_goal;
+  const goal = goalLabel(m);
   const stateStyle = { ok: 'bg-brand-light text-brand-dark', bad: 'bg-ibf-red-light text-ibf-red', pending: 'bg-neutral-100 text-neutral-500' } as const;
   const stateMark = { ok: '✓', bad: '✗', pending: '·' } as const;
 
