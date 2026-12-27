@@ -13,7 +13,10 @@ import Anthropic from '@anthropic-ai/sdk';
 function parseJsonLoose(text: string): unknown {
   const trimmed = text.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return JSON.parse(fenced ? fenced[1] : trimmed);
+  if (fenced) return JSON.parse(fenced[1]);
+  // A fence with a note after it, or a sentence before it: keep just the object.
+  const from = trimmed.indexOf('{'), to = trimmed.lastIndexOf('}');
+  return JSON.parse(from !== -1 && to > from ? trimmed.slice(from, to + 1) : trimmed);
 }
 
 const SYSTEM_PROMPT = `You normalize messy natural-language food-log messages into clean, plain English food phrases with quantities, for a downstream keyword matcher.

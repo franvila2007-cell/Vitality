@@ -17,7 +17,9 @@ type Admin = ReturnType<typeof createAdminClient>;
 // The link in the email is our own permanent address (/project-2027/app/<token>),
 // not Supabase's one-time invite link: when it's opened we make a fresh invite
 // link right then and send them on to it. So it never expires, and an email
-// scanner that "pre-opens" links can't use it up. Once they've set a password
+// scanner that "pre-opens" links can't use it up. Until they've chosen a password
+// every tap brings them back to that step (opening the link once confirms the
+// email, so "confirmed" is not the same as "finished"). Once they've set one
 // the same link simply takes them to the login page.
 
 // ── signed link token ───────────────────────────────────────────────────────
@@ -53,6 +55,12 @@ function startingSetup(m: P2027MemberRow) {
   return clientSetupFromAssessment(a);
 }
 
+async function hasPassword(admin: Admin, userId: string): Promise<boolean> {
+  const { data, error } = await admin.rpc('account_has_password', { p_user: userId });
+  if (error) throw new Error(`password check failed (${error.code})`);
+  return data === true;
+}
+
 async function pendingFreshInvite(admin: Admin, m: P2027MemberRow) {
   return admin.auth.admin.generateLink({
     type: 'invite', email: m.email,
@@ -66,8 +74,11 @@ export async function destinationFor(admin: Admin, memberId: string): Promise<st
   if (!m) return `${APP_URL}/login`;
   if (m.client_id) {
     const { data: u } = await admin.auth.admin.getUserById(m.client_id);
-    if (u.user && !u.user.email_confirmed_at) {
-      const { data } = await pendingFreshInvite(admin, m);
+    if (u.user?.email && !(await hasPassword(admin, m.client_id))) {
+      // Supabase only makes invite links for unconfirmed emails; after that it's a recovery link.
+      const { data } = u.user.email_confirmed_at
+        ? await admin.auth.admin.generateLink({ type: 'recovery', email: u.user.email, options: { redirectTo: `${APP_URL}/auth/callback` } })
+        : await pendingFreshInvite(admin, m);
       if (data?.properties?.action_link) return data.properties.action_link;
     }
   }
@@ -91,13 +102,15 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
     return result;
   };
   try {
-    const { data: m } = await admin.from('p2027_members').select('*').eq('id', memberId).maybeSingle();
+    const { data: m, error: loadError } = await admin.from('p2027_members').select('*').eq('id', memberId).maybeSingle();
+    if (loadError) throw new Error(`member load failed (${loadError.code})`);
     if (!m) return { status: 'not_sent', note: 'Member not found' };
 
     let clientId = m.client_id;
     let created = false;
     if (!clientId) {
-      const { data: existing } = await admin.from('profiles').select('id, role, archived_at').ilike('email', m.email.replace(/[\\%_]/g, '\\$&')).maybeSingle();
+      const { data: existing, error: lookupError } = await admin.from('profiles').select('id, role, archived_at').ilike('email', m.email.replace(/[\\%_]/g, '\\$&')).maybeSingle();
+      if (lookupError) throw new Error(`account lookup failed (${lookupError.code})`);
       if (existing?.role === 'coach') return finish({ status: 'not_sent', note: 'This email is your own coach login, so no client account was made. Use a different email.' });
       if (existing) {
         clientId = existing.id;
@@ -109,7 +122,7 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
         created = true;
         const s = startingSetup(m);
         const today = new Date().toISOString().slice(0, 10);
-        await Promise.all([
+        const seeded = await Promise.all([
           admin.from('client_profiles').insert({
             user_id: clientId, start_date: today, start_weight: s.startWeight, current_weight: s.startWeight,
             goal_weight: s.goalWeight, goal_type: s.goalType, updated_by: 'coach',
@@ -117,6 +130,8 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
           admin.from('targets').insert({ user_id: clientId, calories: s.calories, protein_g: s.proteinG, carbs_g: s.carbsG, fat_g: s.fatG, updated_by: 'coach' }),
           admin.from('habits').insert(DEFAULT_HABITS.map((h, i) => ({ user_id: clientId!, key: h.key, label: h.label, tag: h.tag, sort_order: i }))),
         ]);
+        const failed = seeded.find((r) => r.error)?.error;
+        if (failed) console.error('project 2027 starting targets failed', failed.code);
         await markContactWon(admin, { email: m.email, fullName: `${m.first_name} ${m.last_name}`, clientId, restored: false });
       }
     }
@@ -124,8 +139,7 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
     const from = process.env.RESEND_REMINDER_FROM;
     if (!process.env.RESEND_API_KEY || !from) return finish({ status: 'not_sent', note: 'Emails are not set up on this server.' }, { client_id: clientId });
 
-    const { data: u } = await admin.auth.admin.getUserById(clientId);
-    const pending = !!u.user && !u.user.email_confirmed_at;
+    const pending = !(await hasPassword(admin, clientId));
     const mail = buildAppEmail({ firstName: m.first_name, pending, link: pending ? appLinkUrl(m.id) : `${APP_URL}/login` });
     await sendEmail({
       from, to: m.email, replyTo: process.env.NOTIFY_EMAIL, subject: mail.subject, html: mail.html, text: mail.text,

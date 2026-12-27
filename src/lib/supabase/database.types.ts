@@ -115,6 +115,8 @@ export type Database = {
   public: {
     Views: Record<string, never>;
     Functions: {
+      // 0056_account_has_password.sql — service-role only
+      account_has_password: { Args: { p_user: string }; Returns: boolean };
       // 0028_client_booking.sql — service-role only; throws 'slot_taken', 'already_booked', 'outside_hours', …
       // 0029_call_reminders.sql — service-role only; marks due reminders as sent and returns them
       claim_due_reminders: { Args: { p_now?: string; p_max?: number }; Returns: { r_id: string; r_client: string; r_kind: string; r_starts_at: string; r_minutes: number; r_which: string }[] };
