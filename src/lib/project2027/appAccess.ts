@@ -19,7 +19,8 @@ type Admin = ReturnType<typeof createAdminClient>;
 // link right then and send them on to it. So it never expires, and an email
 // scanner that "pre-opens" links can't use it up. Until they've chosen a password
 // every tap brings them back to that step (opening the link once confirms the
-// email, so "confirmed" is not the same as "finished"). Once they've set one
+// email and sets a hidden random password, so only the set-password page's own
+// password_chosen marker means "finished"). Once they've set one
 // the same link simply takes them to the login page.
 
 // ── signed link token ───────────────────────────────────────────────────────

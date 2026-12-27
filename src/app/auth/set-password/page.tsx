@@ -22,7 +22,8 @@ export default function SetPasswordPage() {
     }
     setLoading(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({ password });
+    // password_chosen tells the welcome link this person has finished (see 0057_account_password_chosen.sql).
+    const { error } = await supabase.auth.updateUser({ password, data: { password_chosen: true } });
     setLoading(false);
     if (error) {
       setError(error.message);
