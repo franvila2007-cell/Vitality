@@ -7,7 +7,7 @@ import FlagChips from '@/components/project2027/coach/FlagChips';
 
 // Project 2027: everyone who filled in the onboarding. Coach-only via
 // coach/layout.tsx and RLS (the tables have no other policy).
-export const metadata = { title: 'Project 2027 · Vitality' };
+export const metadata = { title: 'Reinvention Programme · Vitality' };
 
 const kg = (n: number | null) => (n === null ? '–' : `${n} kg`);
 
@@ -25,7 +25,7 @@ export default async function Project2027Page() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-6 page-fade-in">
       <P2027Tabs active="members" />
-      <h1 className="text-h1 font-semibold">Project 2027 ({rows.length})</h1>
+      <h1 className="text-h1 font-semibold">Reinvention Programme ({rows.length})</h1>
       <p className="text-sm text-neutral-500 mt-1 mb-4">
         {prettyDate(P2027_START)} – {prettyDate(P2027_END)} 2027 ·{' '}
         {t.phase === 'before' ? 'Starts soon' : t.phase === 'after' ? 'Finished' : `Week ${t.currentWeek} of 12`}
@@ -34,7 +34,7 @@ export default async function Project2027Page() {
 
       {error && <p className="text-sm text-status-bad-text">Couldn&apos;t load members: {error.message}</p>}
       {!error && rows.length === 0 && (
-        <p className="text-sm text-neutral-400">No members yet. They land on <span className="font-mono">/project-2027/onboarding</span> right after paying.</p>
+        <p className="text-sm text-neutral-400">No members yet. They land on <span className="font-mono">/reinvention/onboarding</span> right after paying.</p>
       )}
 
       <div className="flex flex-col gap-2">

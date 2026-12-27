@@ -27,8 +27,8 @@ export default function CoachNav({ followUpsDue }: { followUpsDue: number }) {
       <Link href="/coach/calendar" className={pill(inCalendar)}>Calendar</Link>
       <Link href="/coach/foods" className={pill(inFoods)}>Foods</Link>
       <Link href="/coach/links" className={pill(inLinks)}>Links</Link>
-      <Link href="/coach/project-2027" className={pill(in2027)} title="Project 2027">
-        <span className="sm:hidden">2027</span><span className="hidden sm:inline">Project 2027</span>
+      <Link href="/coach/project-2027" className={pill(in2027)} title="Vitality Reinvention Programme">
+        <span className="sm:hidden">Reinv.</span><span className="hidden sm:inline">Reinvention</span>
       </Link>
     </nav>
   );

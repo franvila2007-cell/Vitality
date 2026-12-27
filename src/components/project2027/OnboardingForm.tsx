@@ -56,7 +56,7 @@ export default function OnboardingForm() {
                   onChange={(on) => setAnswer(q.id, on ? q.options![0] : '')}
                 >
                   {q.id === 'consent_terms'
-                    ? <>I agree to the Project 2027 <Link href="/project-2027/terms" target="_blank" className="font-medium text-brand-dark underline underline-offset-2">terms</Link>.</>
+                    ? <>I agree to the Vitality Reinvention Programme <Link href="/reinvention/terms" target="_blank" className="font-medium text-brand-dark underline underline-offset-2">terms</Link>.</>
                     : q.label + '.'}
                 </ConsentBox>
               ))}
@@ -87,7 +87,7 @@ export default function OnboardingForm() {
               <PrimaryButton onClick={next}>Continue</PrimaryButton>
             ) : (
               <PrimaryButton onClick={submit} disabled={submitting}>
-                {submitting ? <Spinner>Submitting…</Spinner> : 'Join Project 2027'}
+                {submitting ? <Spinner>Submitting…</Spinner> : 'Join the programme'}
               </PrimaryButton>
             )}
           </div>
@@ -113,7 +113,7 @@ function Welcome({ onStart, resumed }: { onStart: () => void; resumed: boolean }
   return (
     <div className="assess-rise pt-14 sm:pt-20">
       <h1 className="text-[40px] font-semibold leading-[1.05] tracking-tight sm:text-5xl">
-        Welcome to <span className="assess-gradient bg-clip-text text-transparent">Project 2027.</span>
+        Welcome to the <span className="assess-gradient bg-clip-text text-transparent">Vitality Reinvention Programme.</span>
       </h1>
       <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-neutral-600">
         12 weeks, {prettyDate(P2027_START)} to {prettyDate(P2027_END)}, with a small group and your coach. Tell us where you&apos;re starting from so we can build your plan around you.
@@ -138,7 +138,7 @@ function Success() {
   return (
     <div className="assess-rise pt-16 sm:pt-24">
       <CheckMark />
-      <h1 className="mt-7 text-[40px] font-semibold leading-tight tracking-tight sm:text-5xl">Welcome to Project 2027.</h1>
+      <h1 className="mt-7 text-[40px] font-semibold leading-tight tracking-tight sm:text-5xl">Welcome to the Vitality Reinvention Programme.</h1>
       <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-neutral-600">
         We&apos;ll add you to the group and your meal plan is on its way within 7 days.
       </p>

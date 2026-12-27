@@ -13,7 +13,7 @@ import { waLink } from '@/lib/crm/constants';
 // One Project 2027 member: onboarding answers, every check-in as a timeline, a
 // weight chart, photos and the guarantee tracker. Coach-only (layout + RLS).
 // Health answers appear only here.
-export const metadata = { title: 'Project 2027 member · Vitality' };
+export const metadata = { title: 'Reinvention member · Vitality' };
 
 const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Malta' });
 
@@ -45,7 +45,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 page-fade-in">
-      <Link href="/coach/project-2027" className="text-sm text-neutral-500 hover:text-neutral-800">← Project 2027</Link>
+      <Link href="/coach/project-2027" className="text-sm text-neutral-500 hover:text-neutral-800">← Reinvention</Link>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <h1 className="text-h1 font-semibold">{m.first_name} {m.last_name}</h1>

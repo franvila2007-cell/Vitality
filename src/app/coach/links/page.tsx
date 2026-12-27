@@ -12,7 +12,7 @@ export default function LinksPage() {
         {SHARE_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}
       </ul>
 
-      <h2 className="mb-1 mt-8 text-base font-semibold">Project 2027</h2>
+      <h2 className="mb-1 mt-8 text-base font-semibold">Vitality Reinvention Programme</h2>
       <p className="mb-3 text-xs text-neutral-400">Everything for the 12-week group programme in one place.</p>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">
         {P2027_LINKS.map((l) => <ShareLinkRow key={l.id} link={l} />)}

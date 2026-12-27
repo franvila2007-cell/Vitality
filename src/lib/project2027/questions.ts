@@ -86,7 +86,7 @@ export const ONBOARDING_SECTIONS: Section[] = [
     id: 'consent',
     title: 'Last step',
     questions: [
-      { id: 'consent_terms', type: 'choice', label: 'I agree to the Project 2027 terms', required: true, options: ['I agree'] },
+      { id: 'consent_terms', type: 'choice', label: 'I agree to the Vitality Reinvention Programme terms', required: true, options: ['I agree'] },
       { id: 'consent_health', type: 'choice', label: 'I consent to Vitality storing my health information to coach me', required: true, options: ['I consent'] },
     ],
   },

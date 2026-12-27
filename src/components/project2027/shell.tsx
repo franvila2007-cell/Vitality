@@ -11,7 +11,7 @@ export function P2027Shell({ children, stickyBar }: { children: React.ReactNode;
         <Image src="/vitality-logo.png" alt="" width={30} height={24} priority />
         <div className="leading-none">
           <div className="text-[15px] font-semibold tracking-[0.28em] text-neutral-900">VITALITY</div>
-          <div className="mt-1 text-[10px] font-medium tracking-[0.3em] text-brand">PROJECT 2027</div>
+          <div className="mt-1 text-[10px] font-medium tracking-[0.3em] text-brand">REINVENTION</div>
         </div>
       </header>
       {stickyBar}

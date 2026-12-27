@@ -34,7 +34,7 @@ export function memberIdFromToken(token: string): string | null {
   const got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got) ? id : null;
 }
-export const appLinkUrl = (memberId: string) => `${APP_URL}/project-2027/app/${appLinkToken(memberId)}`;
+export const appLinkUrl = (memberId: string) => `${APP_URL}/reinvention/app/${appLinkToken(memberId)}`;
 
 // ── the account ─────────────────────────────────────────────────────────────
 // Starting targets use the same estimate as the assessment's "add client" flow;
@@ -141,8 +141,8 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
 // ── the email ───────────────────────────────────────────────────────────────
 export function buildAppEmail(i: { firstName: string; pending: boolean; link: string }): { subject: string; html: string; text: string } {
   const first = i.firstName.trim() || 'there';
-  const checkin = `${APP_URL}/project-2027/check-in`;
-  const subject = `Welcome to Project 2027, ${first}: get your Vitality app`;
+  const checkin = `${APP_URL}/reinvention/check-in`;
+  const subject = `Welcome to the Vitality Reinvention Programme, ${first}: get your Vitality app`;
   const intro = i.pending
     ? 'Your Vitality app is where you log your food, track your weight and see your plan. Setting it up takes a minute.'
     : 'You already have the Vitality app, so there is nothing new to set up. Just log in with your usual details.';
@@ -153,7 +153,7 @@ export function buildAppEmail(i: { firstName: string; pending: boolean; link: st
     'Android: open the link in Chrome, tap the ⋮ menu, then "Install app" (or "Add to Home screen").',
   ];
   const text = [
-    `Hi ${first},`, '', `You're in. Welcome to Project 2027.`, '', intro, '',
+    `Hi ${first},`, '', `You're in. Welcome to the Vitality Reinvention Programme.`, '', intro, '',
     `1. ${stepOne}`, i.link, '',
     '2. Put it on your phone like a normal app:', ...phone.map((p) => `   - ${p}`), '',
     `Every Sunday, send your weekly check-in (under 2 minutes): ${checkin}`, '',
@@ -161,7 +161,7 @@ export function buildAppEmail(i: { firstName: string; pending: boolean; link: st
   ].join('\n');
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px;background:#f6f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#222222;">
 <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px;">
-<p style="margin:0 0 4px;font-size:13px;color:#12a39a;font-weight:600;letter-spacing:.04em;text-transform:uppercase;">Vitality · Project 2027</p>
+<p style="margin:0 0 4px;font-size:13px;color:#12a39a;font-weight:600;letter-spacing:.04em;text-transform:uppercase;">Vitality Reinvention Programme</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;">You&rsquo;re in, ${esc(first)}.</h1>
 <p style="margin:0 0 16px;font-size:15px;">${esc(intro)}</p>
 <p style="margin:0 0 8px;font-size:15px;font-weight:600;">1. ${esc(stepOne)}</p>
@@ -176,7 +176,7 @@ export function buildAppEmail(i: { firstName: string; pending: boolean; link: st
 <p style="margin:0;font-size:15px;">Your meal plan is on its way within 7 days.</p>
 <p style="margin:16px 0 0;font-size:15px;">Francesco</p>
 </div>
-<p style="max-width:480px;margin:12px auto 0;font-size:12px;color:#888888;text-align:center;">You&rsquo;re getting this because you joined Project 2027.</p>
+<p style="max-width:480px;margin:12px auto 0;font-size:12px;color:#888888;text-align:center;">You&rsquo;re getting this because you joined the Vitality Reinvention Programme.</p>
 </body></html>`;
   return { subject, html, text };
 }

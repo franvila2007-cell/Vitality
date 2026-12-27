@@ -3,14 +3,14 @@ import { P2027Shell } from '@/components/project2027/shell';
 import { GUARANTEE_CLAIM_DAYS, GUARANTEE_MIN_FOOD_DAYS, P2027_END, P2027_START, prettyDate } from '@/lib/project2027/config';
 
 export const metadata: Metadata = {
-  title: 'Terms · Vitality Project 2027',
-  description: 'The Project 2027 programme terms and guarantee.',
+  title: 'Terms · Vitality Reinvention Programme',
+  description: 'The Vitality Reinvention Programme terms and guarantee.',
 };
 
 // Static. The placeholder sections are for the coach to replace; the guarantee
 // section is the real wording.
 const PLACEHOLDER_SECTIONS: { title: string; body: string }[] = [
-  { title: 'The programme', body: `Project 2027 is a 12-week group coaching programme running from ${prettyDate(P2027_START)} to ${prettyDate(P2027_END)} 2027. [Placeholder: describe what is included, such as the weekly group call, meal plan, check-ins and group chat.]` },
+  { title: 'The programme', body: `The Vitality Reinvention Programme is a 12-week group coaching programme running from ${prettyDate(P2027_START)} to ${prettyDate(P2027_END)} 2027. [Placeholder: describe what is included, such as the weekly group call, meal plan, check-ins and group chat.]` },
   { title: 'Payment', body: '[Placeholder: price, what is paid, payment dates and what happens if a payment is missed.]' },
   { title: 'Cancellations and refunds', body: '[Placeholder: cancellation window and refund policy.]' },
   { title: 'Your health', body: 'Vitality coaching does not replace medical diagnosis or treatment. [Placeholder: medical disclaimer, and your responsibility to tell us about changes in your health.]' },
@@ -30,7 +30,7 @@ export default function Project2027TermsPage() {
   return (
     <P2027Shell>
       <div className="assess-rise pt-10 sm:pt-14">
-        <h1 className="text-[36px] font-semibold leading-[1.05] tracking-tight sm:text-5xl">Project 2027 terms</h1>
+        <h1 className="text-[36px] font-semibold leading-[1.05] tracking-tight sm:text-5xl">Vitality Reinvention Programme terms</h1>
 
         <div className="mt-8 flex flex-col gap-8">
           {PLACEHOLDER_SECTIONS.map((s) => (
