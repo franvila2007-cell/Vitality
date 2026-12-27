@@ -19,7 +19,6 @@ export const SHARE_LINKS: ShareLink[] = [
 
 // Everything for the Vitality Reinvention Programme (was Project 2027, the 12-week group programme), for its own section on /coach/links.
 export const P2027_LINKS: ShareLink[] = [
-  { id: 'p2027-goal-call', emoji: '📞', title: 'Free goal call', use: 'Book a call before joining', url: 'https://calendly.com/franvila2007/project-2027-free-goal-call' },
   { id: 'p2027-reinvention-agreement', emoji: '📄', title: 'Agreement', use: 'Sent to members to sign', url: 'https://drive.google.com/file/d/1esJOp5w_59nwYb2EILxQaI6OFcStmZDR/view' },
   { id: 'p2027-onboarding', emoji: '🚀', title: 'Onboarding form', use: 'Members, right after paying', url: `${APP_URL}/reinvention/onboarding` },
   { id: 'p2027-checkin', emoji: '✅', title: 'Weekly check-in', use: 'Members, every Sunday', url: `${APP_URL}/reinvention/check-in` },
