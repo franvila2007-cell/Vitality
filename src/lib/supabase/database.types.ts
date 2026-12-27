@@ -42,13 +42,13 @@ export type P2027MemberRow = {
   meals_per_day: string; foods_love: string | null; foods_avoid: string | null; dietary_choices: string[]; cooking_ability: string; eating_out_per_week: string; alcohol_per_week: string;
   health_notes: string; restrictive_eating: 'yes' | 'no' | 'discuss'; appetite_medication: boolean;
   terms_agreed_at: string; health_consent_at: string; calls_attended: number;
-  client_id: string | null; app_invite_sent_at: string | null; app_invite_note: string | null;
+  client_id: string | null; app_invite_sent_at: string | null; app_invite_note: string | null; seen_at: string | null;
 };
 export type P2027CheckinRow = {
   id: string; submission_id: string; created_at: string; member_id: string; week_number: number;
   weight_kg: number; waist_cm: number | null; avg_steps: number; sessions_completed: number; days_food_logged: number;
   sleep_quality: number; energy: number; hunger: number; stress: number;
-  biggest_win: string; biggest_struggle: string; need_from_francesco: string | null; photo_paths: string[];
+  biggest_win: string; biggest_struggle: string; need_from_francesco: string | null; photo_paths: string[]; seen_at: string | null;
 };
 
 export type CrmStage = 'lead' | 'contacted' | 'consult' | 'proposal' | 'won' | 'lost' | 'past';
@@ -349,12 +349,12 @@ export type Database = {
       >;
       p2027_members: Table<
         P2027MemberRow,
-        Omit<P2027MemberRow, 'id' | 'created_at' | 'status' | 'calls_attended' | 'photo_paths' | 'client_id' | 'app_invite_sent_at' | 'app_invite_note'> & Partial<P2027MemberRow>,
+        Omit<P2027MemberRow, 'id' | 'created_at' | 'status' | 'calls_attended' | 'photo_paths' | 'client_id' | 'app_invite_sent_at' | 'app_invite_note' | 'seen_at'> & Partial<P2027MemberRow>,
         Partial<P2027MemberRow>
       >;
       p2027_checkins: Table<
         P2027CheckinRow,
-        Omit<P2027CheckinRow, 'id' | 'created_at' | 'photo_paths'> & Partial<P2027CheckinRow>,
+        Omit<P2027CheckinRow, 'id' | 'created_at' | 'photo_paths' | 'seen_at'> & Partial<P2027CheckinRow>,
         Partial<P2027CheckinRow>
       >;
       meal_plan_requests: Table<

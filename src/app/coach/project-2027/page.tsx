@@ -9,6 +9,9 @@ import FlagChips from '@/components/project2027/coach/FlagChips';
 // coach/layout.tsx and RLS (the tables have no other policy).
 export const metadata = { title: 'Reinvention Programme · Vitality' };
 
+/** their onboarding form or a check-in hasn't been opened yet */
+const isNew = (r: MemberSummary) => !r.member.seen_at || r.checkins.some((c) => !c.seen_at);
+
 const kg = (n: number | null) => (n === null ? '–' : `${n} kg`);
 
 export default async function Project2027Page() {
@@ -19,7 +22,7 @@ export default async function Project2027Page() {
     supabase.from('p2027_checkins').select('*'),
   ]);
   const rows = (members ?? []).map((m) => summarise(m, checkins ?? [], t))
-    .sort((a, b) => Number(b.flagged) - Number(a.flagged) || a.member.first_name.localeCompare(b.member.first_name));
+    .sort((a, b) => Number(isNew(b)) - Number(isNew(a)) || Number(b.flagged) - Number(a.flagged) || a.member.first_name.localeCompare(b.member.first_name));
   const flagged = rows.filter((r) => r.flagged).length;
 
   return (
@@ -51,6 +54,7 @@ function MemberRow({ r, dueWeek, isSunday }: { r: MemberSummary; dueWeek: number
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">{m.first_name} {m.last_name}</span>
+          {isNew(r) && <span className="rounded-full bg-ibf-red px-2 py-0.5 text-3xs font-semibold text-white">{m.seen_at ? 'New check-in' : 'New form'}</span>}
           <FlagChips r={r} dueWeek={dueWeek} isSunday={isSunday} />
           {m.status !== 'active' && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-3xs font-medium capitalize text-neutral-500">{m.status}</span>}
         </div>

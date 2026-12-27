@@ -7,6 +7,8 @@ import { AppInviteButton, CallsAttended, StatusSelect } from '@/components/proje
 import FlagChips from '@/components/project2027/coach/FlagChips';
 import { PHOTO_BUCKET, P2027_WEEKS, prettyDate } from '@/lib/project2027/config';
 import { byWeek, callsHeld, creditFor, summarise, timingFor } from '@/lib/project2027/stats';
+import Onboarding from '@/components/project2027/coach/Onboarding';
+import { MarkSeen, NewChip } from '@/components/project2027/coach/Seen';
 import { RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
 import { waLink } from '@/lib/crm/constants';
 
@@ -49,6 +51,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <h1 className="text-h1 font-semibold">{m.first_name} {m.last_name}</h1>
+        <NewChip isNew={!m.seen_at} />
         <FlagChips r={s} dueWeek={t.dueWeek} isSunday={t.isSunday} />
         <StatusSelect id={m.id} status={m.status} />
       </div>
@@ -69,6 +72,10 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
           <p className="mt-1 text-sm text-neutral-700">Worth a private conversation before you push on food targets.</p>
         </div>
       )}
+
+      <MarkSeen memberId={m.seen_at ? null : m.id} checkinIds={s.checkins.filter((c) => !c.seen_at).map((c) => c.id)} />
+      {/* Open until their first check-in, then folded away: from there the weekly check-ins matter most. */}
+      <Onboarding m={m} open={weeks.size === 0} photos={<Photos paths={m.photo_paths} urls={urls} empty="None uploaded." />} />
 
       <section className="mt-5 bg-surface border border-border rounded-xl p-4">
         <h2 className="text-3xs font-semibold uppercase tracking-wider text-brand">Vitality app</h2>
@@ -117,7 +124,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
         {s.checkins.map((c) => (
           <article key={c.id} className="bg-surface border border-border rounded-xl p-4">
             <div className="flex items-baseline justify-between">
-              <h3 className="text-sm font-semibold">Week {c.week_number}</h3>
+              <h3 className="flex items-center gap-2 text-sm font-semibold">Week {c.week_number} <NewChip isNew={!c.seen_at} /></h3>
               <span className="text-2xs text-neutral-400">{when(c.created_at)}</span>
             </div>
             <p className="mt-1 text-2xs text-neutral-500">
@@ -133,58 +140,6 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
           </article>
         ))}
       </div>
-
-      <h2 className="mt-8 text-sm font-semibold">Onboarding answers</h2>
-      <div className="mt-3 bg-surface border border-border rounded-xl p-4 flex flex-col gap-6">
-        <Block title="Photos at the start"><Photos paths={m.photo_paths} urls={urls} empty="None uploaded." /></Block>
-        <Block title="Goal">
-          <Row k="Main goal" v={goal} />
-          <Row k="Goal agreed on the call" v={m.agreed_goal} />
-          <Row k="Why it matters" v={m.why_it_matters} />
-        </Block>
-        <Block title="Lifestyle">
-          <Row k="Job" v={m.job} />
-          <Row k="Work hours" v={m.work_hours} />
-          <Row k="Training days a week" v={m.training_days} />
-          <Row k="Type of training" v={m.training_type} />
-          <Row k="Average daily steps" v={m.avg_steps?.toLocaleString('en-GB') ?? null} />
-          <Row k="Sleep" v={`${Number(m.sleep_hours)} hours`} />
-          <Row k="Stress" v={`${m.stress} / 10`} />
-        </Block>
-        <Block title="Food">
-          <Row k="Meals per day" v={m.meals_per_day} />
-          <Row k="Foods they love" v={m.foods_love} />
-          <Row k="Foods they won’t eat" v={m.foods_avoid} />
-          <Row k="Dietary choices" v={m.dietary_choices.join(', ')} />
-          <Row k="Cooking" v={m.cooking_ability} />
-          <Row k="Eating out per week" v={m.eating_out_per_week} />
-          <Row k="Alcohol per week" v={m.alcohol_per_week} />
-        </Block>
-        <Block title="Health (private)">
-          <Row k="Injuries or conditions" v={m.health_notes} />
-          <Row k="Restrictive or disordered eating history" v={RESTRICTIVE_LABEL[m.restrictive_eating]} />
-          <Row k="Medication that affects appetite or weight" v={m.appetite_medication ? 'Yes' : 'No'} />
-        </Block>
-      </div>
-    </div>
-  );
-}
-
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="text-3xs font-semibold uppercase tracking-wider text-brand mb-2">{title}</h3>
-      <dl className="flex flex-col gap-3">{children}</dl>
-    </section>
-  );
-}
-
-function Row({ k, v }: { k: string; v: string | null }) {
-  if (!v) return null;
-  return (
-    <div>
-      <dt className="text-2xs text-neutral-500">{k}</dt>
-      <dd className="text-sm whitespace-pre-wrap">{v}</dd>
     </div>
   );
 }

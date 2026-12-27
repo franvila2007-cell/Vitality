@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import CoachNav from '@/components/coach/CoachNav';
+import { countUnseen } from '@/lib/project2027/unseen';
 
 // Persistent shell for every /coach/* route — previously each page (list,
 // add-client, client detail, client preview) rendered its own near-identical
@@ -19,8 +20,8 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   if (me?.role !== 'coach') redirect('/');
   // Open CRM follow-ups due today or overdue, badged on the CRM switch.
   // UTC date: a follow-up due "today" may light up a few hours early/late.
-  const { count: followUpsDue } = await supabase.from('crm_tasks').select('id', { count: 'exact', head: true })
-    .is('done_at', null).lte('due_on', new Date().toISOString().slice(0, 10));
+  const [{ count: followUpsDue }, newForms] = await Promise.all([supabase.from('crm_tasks').select('id', { count: 'exact', head: true })
+    .is('done_at', null).lte('due_on', new Date().toISOString().slice(0, 10)), countUnseen(supabase)]);
 
   return (
     <div className="min-h-screen">
@@ -32,7 +33,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
             <span className="hidden sm:inline text-xs font-medium text-neutral-400 border border-border rounded-full px-2 py-0.5">Coach</span>
           </Link>
           <div className="contents sm:flex sm:items-center sm:gap-3">
-            <CoachNav followUpsDue={followUpsDue ?? 0} />
+            <CoachNav followUpsDue={followUpsDue ?? 0} newForms={newForms ?? 0} />
             <SignOutButton />
           </div>
         </div>
