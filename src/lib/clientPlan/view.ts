@@ -8,7 +8,10 @@ import { kitchenIngredients } from '@/lib/mealPlan/intake';
 import { toBuy } from '@/lib/mealPlan/kitchen';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import { stepsOf } from '@/lib/mealPlan/steps';
+import { islandOf } from '@/lib/shops/towns';
+import { isLevel, levelFromForm } from './budget';
 import { isOtherSize } from './charge';
+import { allBands, type Bands } from './foodCosts';
 import { foodKey, foodsFrom, plain } from './foods';
 import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type TrainingTime } from './plan';
 import { fillWeek, maltaToday, plusDays, weekday, weekOf } from './week';
@@ -17,6 +20,7 @@ export type SavedMeal = { day: string; slot: string; choice: string | null; choi
 
 /** One press of "Make my recipes" */
 export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; created_at: string };
+export type SavedArea = { town: string | null; budget: string | null; budget_euro: number | null };
 export type SavedKitchen = { have?: string[]; love?: string[]; updated?: string };
 
 /**
@@ -48,8 +52,8 @@ export function runsLeft(runs: { created_at: string }[], now: number): number {
   return Math.max(0, Math.min(RUNS_A_DAY - since(86_400_000), RUNS_A_WEEK - since(7 * 86_400_000)));
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number }): ClientPlan {
-  const { state, today } = p;
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; bands?: Bands }): ClientPlan {
+  const { state, today, bands = allBands() } = p;
   const keys = recipeKeys(state.recipes!);
   // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
   const personal = state.intake!.personal;
@@ -77,7 +81,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat,
       ingredients: r.fit.nutrition.items.map((it) => {
         const ing = INGREDIENT_BY_ID.get(it.ingredientId)!;
-        return { id: it.ingredientId, food: foodKey(ing), name: it.name, group: ing.category, grams: it.grams < 5 ? null : it.grams };
+        return { id: it.ingredientId, food: foodKey(ing), name: it.name, group: ing.category, grams: it.grams < 5 ? null : it.grams, cost: bands[it.ingredientId] ?? 'low' };
       }),
       steps: stepsOf(r),
     };
@@ -136,6 +140,11 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       making: making ? (making.slot as ClientMeal['slot']) : null,
       failed: !making && runs[0] && runs[0].status !== 'done' && Date.parse(runs[0].created_at) > now - 3_600_000 ? (runs[0].slot as ClientMeal['slot']) : null,
       left: runsLeft(runs, now),
+    },
+    area: {
+      town: p.area?.town && islandOf(p.area.town) ? p.area.town : null,
+      budget: isLevel(p.area?.budget) ? p.area.budget : levelFromForm(personal?.brief ?? []),
+      euro: isLevel(p.area?.budget) ? p.area.budget_euro : null,
     },
     shops: [], shopId: null, bought: [],
   };

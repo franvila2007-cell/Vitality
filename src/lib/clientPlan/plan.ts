@@ -2,7 +2,9 @@
 import type { IngredientCategory } from '@/lib/mealPlan/ingredientTypes';
 import type { RecipeStep } from '@/lib/mealPlan/steps';
 import type { MealSlot } from '@/lib/mealPlan/targets';
+import type { Level } from './budget';
 import type { OtherSize } from './charge';
+import type { Band } from './foodCosts';
 import type { ClientShop } from './shopping';
 
 export const EATING_OUT = 'out';
@@ -18,7 +20,7 @@ export type ClientRecipe = PlanMacros & {
   /** Why this dish is in their plan, from what they told us they like. Never about health or food rules. */
   why: string | null;
   /** grams is null for a pinch of something */
-  ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null }[];
+  ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null; /** what it usually costs next to other foods, never a price */ cost: Band }[];
   steps: RecipeStep[];
   /** Made from their own kitchen: the day, and the foods they still need. Null for the plan's own recipes. */
   kitchen: { made: string; toBuy: string[] } | null;
@@ -67,6 +69,8 @@ export type ClientPlan = {
   days: ClientDay[];
   training: TrainingTime | null;
   kitchen: Kitchen;
+  /** Where they shop and what they like to spend. town is null until they tell us; budget then holds what their form said. */
+  area: { town: string | null; budget: Level | null; /** euro a week, when they typed an amount */ euro: number | null };
   /** Shops with prices for this plan's foods. Empty until a shop is switched on. */
   shops: ClientShop[];
   shopId: string | null;

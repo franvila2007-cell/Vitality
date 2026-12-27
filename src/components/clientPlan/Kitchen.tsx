@@ -41,7 +41,7 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
     <div className={styles.section}>
       <p className={styles.eyebrow}>My kitchen</p>
       <h1>What’s always <em>at home?</em></h1>
-      <p className={styles.lead}>Tick what you usually have. We’ll write healthy recipes from it that fit your plan.</p>
+      <p className={styles.lead}>Tick what you usually have. We’ll write healthy recipes from it that fit your plan{plan.area.budget === 'low' || plan.area.budget === 'medium' ? ' and your budget' : ''}.</p>
 
       {made.length > 0 && !kitchen.making && (
         <section className={styles.made}>

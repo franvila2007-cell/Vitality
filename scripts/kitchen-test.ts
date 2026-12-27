@@ -58,7 +58,7 @@ async function main() {
   // ── the client's page ───────────────────────────────────────────────────
   const db: FakeDb = {
     meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [],
-    shops: [{ id: 'a', name: 'Test A', live: true }, { id: 'b', name: 'Test B', live: false }], shop_products: [],
+    shops: [{ id: 'a', name: 'Test A', live: true }, { id: 'b', name: 'Test B', live: false }], shop_products: [], shop_branches: [], food_costs: [],
     meal_plan_requests: [{ id: 'r1', source: 'vitality' }, { id: 'r2', source: 'vitality' }],
     meal_plans: [{ id: 'p1', request_id: 'r1', version: 1, status: 'ready', approved_at: 'x', state: plan(r0) }, { id: 'p2', request_id: 'r2', version: 1, status: 'ready', approved_at: 'x', state: plan(rules()) }],
   };
@@ -139,7 +139,7 @@ async function main() {
   const items = [{ id: 'potatoes', food: '', name: '', group: 'carb' as const, grams: 1500 }, { id: 'butter', food: '', name: '', group: 'fat' as const, grams: 260 }, { id: 'eggs', food: '', name: '', group: 'protein' as const, grams: 100 }, { id: 'salt', food: '', name: '', group: 'flavour' as const, grams: null }];
   const b = basket(p.shops[0], items);
   check('loose by the gram, packs whole, missing prices said', b.cents === 225 + 600 && b.missing.join() === 'eggs', b);
-  check('a plate with a missing price has no cost', plateCost(p.shops[0], { ingredients: [{ id: 'eggs', food: '', name: '', group: 'protein', grams: 100 }] }) === null && plateCost(p.shops[0], { ingredients: [{ id: 'potatoes', food: '', name: '', group: 'carb', grams: 400 }] }) === 60);
+  check('a plate with a missing price has no cost', plateCost(p.shops[0], { ingredients: [{ id: 'eggs', food: '', name: '', group: 'protein', grams: 100, cost: 'low' }] }) === null && plateCost(p.shops[0], { ingredients: [{ id: 'potatoes', food: '', name: '', group: 'carb', grams: 400, cost: 'low' }] }) === 60);
   const S = (id: string, cents: Record<string, number>): ClientShop => ({ id, name: id, prices: Object.entries(cents).map(([x, c]) => ({ id: x, name: x, packG: 100, cents: c, byWeight: true, checked: p.today })) });
   const three = items.slice(0, 3);
   const cmp = compareShops([S('x', { potatoes: 10, butter: 10, eggs: 10, salt: 1 }), S('y', { potatoes: 9, butter: 9, eggs: 9 })], three);

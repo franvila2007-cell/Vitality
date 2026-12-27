@@ -1,10 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { budgetSwaps, levelOfEuro, type Level } from '@/lib/clientPlan/budget';
 import { answered, chargeOf, isHigher, roughKcal, type ChargeTier, type OtherSize } from '@/lib/clientPlan/charge';
 import { plannedKcal, type ClientMeal, type ClientPlan, type TrainingTime } from '@/lib/clientPlan/plan';
 import { euro, plateCost } from '@/lib/clientPlan/shopping';
 import { maltaToday, plusDays } from '@/lib/clientPlan/week';
+import type { Point } from '@/lib/shops/near';
+import AreaForm from './AreaForm';
 import { Cheer } from './Charge';
 import CookMode, { clock } from './CookMode';
 import DayView, { DayStrip } from './DayView';
@@ -12,10 +15,11 @@ import InstallHint from './InstallHint';
 import Kitchen from './Kitchen';
 import NextDays from './NextDays';
 import OtherSheet from './OtherSheet';
-import { Logo, TabBar, type Tab } from './parts';
+import { CloseButton, Logo, Sheet, TabBar, type Tab } from './parts';
 import PlanClosed from './PlanClosed';
 import RecipeSheet from './RecipeSheet';
 import Shopping from './Shopping';
+import SwapsSheet from './SwapsSheet';
 import Welcome from './Welcome';
 import styles from './plan.module.css';
 
@@ -23,7 +27,7 @@ import styles from './plan.module.css';
 // background, one at a time and in order; if one can't be saved it's undone.
 
 type Slot = ClientMeal['slot'];
-type Layer = { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'cook'; day: string; slot: Slot; step: number };
+type Layer = { type: 'area' } | { type: 'swaps'; week: string } | { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'cook'; day: string; slot: Slot; step: number };
 type Timer = { id: string; day: string; slot: Slot; recipeKey: string; step: number; endsAt: number };
 export type PlanActions = {
   open: (layer: Layer) => void;
@@ -38,6 +42,8 @@ export type PlanActions = {
   kitchen: (have: string[], love: string[]) => void;
   /** Writes new recipes for a meal from what's at home */
   make: (slot: Slot) => void;
+  /** Their town and budget. Where they stand stays on this phone, until the page closes. */
+  area: (area: { town: string; budget: Level; euro: number | null }, here: Point | null) => void;
   shop: (id: string) => void;
   buy: (week: string, ingredient: string, bought: boolean) => void;
 };
@@ -69,6 +75,8 @@ function ring(audio: AudioContext | null) {
 export default function PlanApp({ token, initial, welcome, className = '' }: { token: string; initial: ClientPlan; /** first time on this phone */ welcome: boolean; className?: string }) {
   const [plan, setPlan] = useState(initial);
   const [greeting, setGreeting] = useState(welcome);
+  const [asking, setAsking] = useState(false);
+  const [here, setHere] = useState<Point | null>(null);
   const [view, setView] = useState(() => ({ date: initial.today, slot: nextSlot(initial, initial.today) }));
   const [tab, setTab] = useState<Tab>('today');
   const [closed, setClosed] = useState(false);
@@ -217,6 +225,13 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
       setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: slot, failed: null, updated: p.today } }));
       send({ action: 'cook_from_kitchen', slot }, () => setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: null } })), undefined, true);
     },
+    area: (next, at) => {
+      const before = plan.area;
+      const area = { ...next, budget: next.euro === null ? next.budget : levelOfEuro(next.euro) };
+      setPlan((p) => ({ ...p, area }));
+      setHere(at);
+      send({ action: 'area', ...next }, () => setPlan((p) => (p.area === area ? { ...p, area: before } : p)), undefined, true);
+    },
     shop: (shopId) => {
       const before = plan.shopId;
       setPlan((p) => ({ ...p, shopId }));
@@ -272,15 +287,37 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
           // Remembered on this phone only, so the server can skip the welcome next time.
           document.cookie = `plan-welcomed=1; path=/plan/${token}; max-age=31536000; samesite=lax`;
           setGreeting(false);
+          setAsking(!plan.area.town);
           window.scrollTo(0, 0);
         }} />
       </div>
     );
   }
 
+  const header = (
+    <header className={styles.top}>
+      <div><Logo /><p>Hi {plan.firstName}</p></div>
+      <p><b>Premium meal plan</b>Approved by your coach. Shopping powered by AI.</p>
+    </header>
+  );
+
+  if (asking) {
+    return (
+      <div className={`${styles.page} ${className}`}>
+        {header}
+        <main className={`${styles.section} ${styles.setup}`}>
+          <h1>Two quick <em>questions.</em></h1>
+          <p className={styles.lead}>We’ll find the shops near you and help your food fit your budget.</p>
+          <AreaForm area={plan.area} button="Find my shops" onSave={(a, at) => { act.area(a, at); setAsking(false); pickTab('shop'); }} />
+          <button className={styles.link} onClick={() => { setAsking(false); window.scrollTo(0, 0); }}>Skip for now</button>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={`${styles.page} ${className}`}>
-      <header className={styles.top}><Logo /><p>Hi {plan.firstName}</p></header>
+      {header}
       <main>
         {tab === 'today' && (
           <>
@@ -291,11 +328,25 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
           </>
         )}
         {tab === 'kitchen' && <Kitchen plan={plan} first={view.slot} act={act} />}
-        {tab === 'shop' && <Shopping plan={plan} act={act} />}
+        {tab === 'shop' && <Shopping plan={plan} act={act} url={url} here={here} />}
       </main>
       <footer className={styles.foot}><Logo /><p>Truth. Simplicity. Health.</p></footer>
 
       {layers.map((l, i) => {
+        if (l.type === 'area') {
+          return (
+            <Sheet key={i} label="Your town and budget" onClose={() => close()} className={styles.areaSheet}>
+              <CloseButton onClick={() => close()} />
+              <h2>Your town <em>and budget</em></h2>
+              <AreaForm area={plan.area} button="Save" onSave={(a, at) => { close(); act.area(a, at); }} />
+            </Sheet>
+          );
+        }
+        if (l.type === 'swaps') {
+          const swaps = budgetSwaps(plan, l.week, plan.area.budget, shop ?? null);
+          const use = (s: (typeof swaps)[number]) => act.swap(s.day, s.slot, s.to.key);
+          return <SwapsSheet key={i} swaps={swaps} onSwap={use} onClose={() => close()} onAll={() => { swaps.forEach(use); close(); setToast({ text: 'Your list is updated' }); }} />;
+        }
         if (l.type === 'view') {
           const recipe = plan.recipes.find((r) => r.key === l.recipeKey);
           if (!recipe) return null;

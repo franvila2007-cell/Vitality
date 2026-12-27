@@ -33,7 +33,7 @@ function planState(meals: 2 | 3, seed: number) {
   return { intake, targets, recipes, photos: Object.fromEntries(recipes.map((r) => [r.name, { url: `https://x.test/${r.name}.jpg` }])) };
 }
 const db: FakeDb = {
-  meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], shops: [], shop_products: [],
+  meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], shops: [], shop_products: [], shop_branches: [], food_costs: [],
   meal_plan_requests: [{ id: 'reqA', source: 'vitality' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }, { id: 'reqE', source: 'ironbodyfit' }],
   meal_plans: [
     { id: 'planA', request_id: 'reqA', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(3, 1) },

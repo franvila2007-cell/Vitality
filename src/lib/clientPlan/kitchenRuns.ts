@@ -9,9 +9,11 @@ import { hydrate, type PlanState } from '@/lib/mealPlan/pipeline';
 import type { ClaudeUsage } from '@/lib/mealPlan/claude';
 import type { MealSlot } from '@/lib/mealPlan/targets';
 import type { createAdminClient } from '@/lib/supabase/admin';
+import { isLevel, levelFromForm } from './budget';
 import { PlanSaveError } from './errors';
 import { foodKey } from './foods';
 import { KITCHEN_MIN_FOODS, type ClientPlan } from './plan';
+import { foodBands } from './shops';
 import { RUN_LIMIT_MS, type KitchenRun, type SavedKitchen } from './view';
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -56,10 +58,11 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
   try {
     const { data: run, error } = await admin.from('meal_plan_kitchen_runs').select('id, link_id, plan_id, slot').eq('id', runId).single();
     if (error) throw error;
-    const [link, plan, before] = await Promise.all([
-      admin.from('meal_plan_links').select('kitchen').eq('id', run.link_id).single(),
+    const [link, plan, before, bands] = await Promise.all([
+      admin.from('meal_plan_links').select('kitchen, budget').eq('id', run.link_id).single(),
       admin.from('meal_plans').select('state').eq('id', run.plan_id).single(),
       kitchenRuns(admin, run.link_id),
+      foodBands(admin),
     ]);
     if (link.error) throw link.error;
     if (plan.error) throw plan.error;
@@ -68,9 +71,11 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
     const { have = [], love = [] } = (link.data.kitchen ?? {}) as SavedKitchen;
     const ids = (keys: string[]) => kitchenIngredients(intake.rules).filter((i) => keys.includes(foodKey(i))).map((i) => i.id);
     const home = ids(have);
+    const level = isLevel(link.data.budget) ? link.data.budget : levelFromForm(intake.personal?.brief ?? []);
+    const budget = level === 'low' || level === 'medium' ? { level, costly: Object.keys(bands).filter((id) => bands[id] === 'high') } : undefined;
     const meal = state.targets!.meals.find((m) => m.slot === run.slot)!;
     const made = home.some(isProtein)
-      ? await write({ intake, meal, have: home, love: ids(love), avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
+      ? await write({ intake, meal, have: home, love: ids(love), budget, avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
       : { recipes: [], usage: [] };
 
     const usage: ClaudeUsage[] = made.usage;

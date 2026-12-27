@@ -7,10 +7,12 @@ import { hasClientPage } from '@/lib/mealPlan/brands';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import { PlanSaveError } from './errors';
+import { islandOf } from '@/lib/shops/towns';
+import { EURO, isLevel, levelOfEuro, type Level } from './budget';
 import { isOtherSize, NOTE_MAX, roughKcal, type OtherSize } from './charge';
 import { EATING_OUT, plannedKcal, TRAINING_TIMES, type ClientPlan, type TrainingTime } from './plan';
 import { kitchenRuns, startKitchen } from './kitchenRuns';
-import { pricesFor } from './shops';
+import { foodBands, pricesFor } from './shops';
 import { buildClientPlan, runsLeft, type SavedKitchen, type SavedMeal } from './view';
 import { isDay, maltaToday, mondayOf, plusDays } from './week';
 
@@ -76,13 +78,13 @@ export type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string |
 /** The plan behind a link, or null when the link is wrong or off, the plan isn't one of Vitality's own, or no version of it is approved. */
 export async function openPlan(admin: Admin, token: string, now = new Date()): Promise<OpenPlan | null> {
   if (!TOKEN_RE.test(token)) return null;
-  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at, kitchen, shop_id').eq('token', token).maybeSingle();
+  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at, kitchen, shop_id, town, budget, budget_euro').eq('token', token).maybeSingle();
   if (error) throw error;
   if (!link?.enabled) return null;
 
   const today = maltaToday(now);
   const monday = mondayOf(today);
-  const [request, approved, saved, runs, bought] = await Promise.all([
+  const [request, approved, saved, runs, bought, bands] = await Promise.all([
     admin.from('meal_plan_requests').select('source').eq('id', link.request_id).single(),
     // A plan edited after its tick can fail its checks again: then it waits for the coach, like an unapproved one.
     admin.from('meal_plans').select('id, state').eq('request_id', link.request_id).not('approved_at', 'is', null).in('status', ['ready', 'generated'])
@@ -90,6 +92,7 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
     admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten, other, other_note, other_kcal').eq('link_id', link.id).gte('day', monday).lte('day', plusDays(monday, 13)),
     kitchenRuns(admin, link.id),
     admin.from('meal_plan_shopping').select('week, ingredient_id').eq('link_id', link.id).eq('bought', true).in('week', [monday, plusDays(monday, 7)]),
+    foodBands(admin),
   ]);
   for (const r of [request, approved, saved, bought]) if (r.error) throw r.error;
   if (!hasClientPage(request.data!.source)) return null;
@@ -100,7 +103,7 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
   const plan = buildClientPlan({
     planId, state, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today,
     // A rebuilt plan has its own targets and food rules: recipes made on the old one stop showing.
-    kitchen: link.kitchen as SavedKitchen | null, runs: runs.filter((r) => r.plan_id === planId), now: now.getTime(),
+    kitchen: link.kitchen as SavedKitchen | null, runs: runs.filter((r) => r.plan_id === planId), now: now.getTime(), area: link, bands,
   });
   // Every run on this link counts towards the limit, also those from before a rebuild.
   plan.kitchen.left = runsLeft(runs, now.getTime());
@@ -120,6 +123,8 @@ export type PlanAction =
   /** What they always have, and what they love, as food keys */
   | { action: 'kitchen'; have: string[]; love: string[] }
   | { action: 'cook_from_kitchen'; slot: string }
+  /** Their town, and a budget: a level, or an amount in euro a week */
+  | { action: 'area'; town: string; budget: Level; euro: number | null }
   | { action: 'shop'; shop: string }
   | { action: 'bought'; week: string; ingredient: string; bought: boolean };
 
@@ -153,6 +158,15 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
     const slot = plan.slots.find((s) => s.slot === b.slot)?.slot;
     if (!slot) throw new PlanSaveError('That meal is not in this plan.');
     return { kitchenRun: await startKitchen(admin, open, slot) };
+  }
+  if (b.action === 'area') {
+    if (typeof b.town !== 'string' || !islandOf(b.town)) throw new PlanSaveError('Pick your town from the list.');
+    const euro = b.euro ?? null;
+    if (euro !== null && !(Number.isInteger(euro) && (euro as number) >= EURO.min && (euro as number) <= EURO.max)) throw new PlanSaveError(`Type an amount from €${EURO.min} to €${EURO.max} a week.`);
+    if (euro === null && !isLevel(b.budget)) throw new PlanSaveError('Pick a budget.');
+    const { error } = await admin.from('meal_plan_links').update({ town: b.town, budget: euro === null ? (b.budget as Level) : levelOfEuro(euro as number), budget_euro: euro as number | null, updated_at: now }).eq('id', linkId);
+    if (error) throw error;
+    return;
   }
   if (b.action === 'shop') {
     if (!plan.shops.some((s) => s.id === b.shop)) throw new PlanSaveError('We don’t have prices for that shop.');

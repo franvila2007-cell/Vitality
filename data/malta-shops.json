@@ -514,7 +514,7 @@
   {
    "id": "wenzhou",
    "name": "Wenzhou Asian & Latin American",
-   "kind": "supermarket",
+   "kind": "minimarket",
    "website": null,
    "onlineShop": null,
    "email": null,
@@ -844,7 +844,7 @@
   {
    "id": "asia-food-store",
    "name": "Asia Food Store",
-   "kind": "supermarket",
+   "kind": "minimarket",
    "website": null,
    "onlineShop": null,
    "email": null,
@@ -1304,7 +1304,7 @@
   {
    "id": "little-india-grocery",
    "name": "Little India Grocery",
-   "kind": "supermarket",
+   "kind": "minimarket",
    "website": null,
    "onlineShop": null,
    "email": null,
@@ -1764,7 +1764,7 @@
   {
    "id": "namaste-nepal-mini-market",
    "name": "Namaste Nepal Mini Market",
-   "kind": "supermarket",
+   "kind": "minimarket",
    "website": null,
    "onlineShop": null,
    "email": null,
@@ -1774,7 +1774,7 @@
   {
    "id": "happy-soul-mini-market",
    "name": "Happy Soul Mini Market",
-   "kind": "supermarket",
+   "kind": "minimarket",
    "website": null,
    "onlineShop": null,
    "email": null,
