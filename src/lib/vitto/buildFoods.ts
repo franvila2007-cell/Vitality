@@ -16,6 +16,10 @@ export function buildVittoFoods(globalRows: GlobalRow[], synonymRows: SynonymRow
   const db: Record<string, FoodEntry> = { ...EXTRA_FOODS, ...BRAND_FOODS };
   for (const row of globalRows) db[row.name] = { type: row.type, ...(row.data as object) } as FoodEntry;
 
+  // "2 scrambled eggs" means two eggs (~60g each cooked), not two 150g servings.
+  const scrambled = db['scrambled eggs'];
+  if (scrambled?.type === 'per100g') db['scrambled eggs'] = { ...scrambled, pieceGrams: 60 };
+
   const synonyms: Record<string, string> = { ...EXTRA_SYNONYMS, ...BRAND_SYNONYMS };
   for (const s of synonymRows) synonyms[s.phrase] = s.canonical;
 

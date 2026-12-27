@@ -8,6 +8,7 @@ import { markContactWon } from '@/lib/crm/ingest';
 import { sendEmail } from '@/lib/email';
 import { emailButton, escapeHtml as esc } from '@/lib/reminderEmail';
 import { APP_URL } from '@/lib/shareLinks';
+import { P2027_START, P2027_WEEKS } from './config';
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -122,10 +123,12 @@ export async function setUpApp(admin: Admin, memberId: string): Promise<SetupRes
         clientId = made.user.id;
         created = true;
         const s = startingSetup(m);
+        // Day 1 in the app is the programme's first Monday, or the day they join if it's already running.
         const today = new Date().toISOString().slice(0, 10);
+        const startDate = today < P2027_START ? P2027_START : today;
         const seeded = await Promise.all([
           admin.from('client_profiles').insert({
-            user_id: clientId, start_date: today, start_weight: s.startWeight, current_weight: s.startWeight,
+            user_id: clientId, start_date: startDate, program_length_days: P2027_WEEKS * 7, start_weight: s.startWeight, current_weight: s.startWeight,
             goal_weight: s.goalWeight, goal_type: s.goalType, updated_by: 'coach',
           }),
           admin.from('targets').insert({ user_id: clientId, calories: s.calories, protein_g: s.proteinG, carbs_g: s.carbsG, fat_g: s.fatG, updated_by: 'coach' }),
