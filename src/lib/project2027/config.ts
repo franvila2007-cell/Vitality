@@ -4,9 +4,10 @@
 export const P2027_START = '2027-01-11'; // Monday, week 1
 export const P2027_WEEKS = 12;
 export const P2027_END = '2027-04-04'; // Sunday, last day of week 12
-export const GUARANTEE_CLAIM_DAYS = 14;
-export const GUARANTEE_MIN_CALLS = 0.8; // 80% of group calls
-export const GUARANTEE_MIN_FOOD_DAYS = 5;
+// The EUR400 coaching credit rules, section 3 of the signed agreement.
+export const CREDIT_CLAIM_DAYS = 14; // claim by 18 April
+export const CREDIT_CALLS_NEEDED = 10; // of the 12 group calls
+export const CREDIT_MIN_FOOD_DAYS = 5;
 
 export const PHOTO_BUCKET = 'p2027-photos';
 export const PHOTO_SLOTS = ['front', 'side', 'back'] as const;

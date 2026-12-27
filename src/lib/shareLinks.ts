@@ -23,7 +23,7 @@ export const P2027_LINKS: ShareLink[] = [
   { id: 'p2027-reinvention-agreement', emoji: '📄', title: 'Agreement', use: 'Sent to members to sign', url: 'https://drive.google.com/file/d/1esJOp5w_59nwYb2EILxQaI6OFcStmZDR/view' },
   { id: 'p2027-onboarding', emoji: '🚀', title: 'Onboarding form', use: 'Members, right after paying', url: `${APP_URL}/reinvention/onboarding` },
   { id: 'p2027-checkin', emoji: '✅', title: 'Weekly check-in', use: 'Members, every Sunday', url: `${APP_URL}/reinvention/check-in` },
-  { id: 'p2027-terms', emoji: '🛡️', title: 'Terms and guarantee', use: 'Anyone who asks', url: `${APP_URL}/reinvention/terms` },
+  { id: 'p2027-terms', emoji: '🛡️', title: 'Terms', use: 'Anyone who asks', url: `${APP_URL}/reinvention/terms` },
   { id: 'p2027-drive', emoji: '📁', title: 'Drive folder', use: 'Programme files for members', url: 'https://drive.google.com/drive/folders/1YFyyD7ZW5abZsB7YW2h7_HToPclLW1lU' },
 ];
 

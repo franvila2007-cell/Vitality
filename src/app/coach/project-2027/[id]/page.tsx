@@ -6,12 +6,12 @@ import WeekChart from '@/components/challenge/WeekChart';
 import { AppInviteButton, CallsAttended, StatusSelect } from '@/components/project2027/coach/MemberControls';
 import FlagChips from '@/components/project2027/coach/FlagChips';
 import { PHOTO_BUCKET, P2027_WEEKS, prettyDate } from '@/lib/project2027/config';
-import { byWeek, callsHeld, guaranteeFor, summarise, timingFor } from '@/lib/project2027/stats';
+import { byWeek, callsHeld, creditFor, summarise, timingFor } from '@/lib/project2027/stats';
 import { RESTRICTIVE_LABEL } from '@/lib/project2027/questions';
 import { waLink } from '@/lib/crm/constants';
 
 // One Project 2027 member: onboarding answers, every check-in as a timeline, a
-// weight chart, photos and the guarantee tracker. Coach-only (layout + RLS).
+// weight chart, photos and the EUR400 credit tracker. Coach-only (layout + RLS).
 // Health answers appear only here.
 export const metadata = { title: 'Reinvention member · Vitality' };
 
@@ -26,7 +26,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
 
   const t = timingFor();
   const s = summarise(m, checkins ?? [], t);
-  const g = guaranteeFor(s, t);
+  const g = creditFor(s, t);
   const weeks = byWeek(s.checkins);
   const weightPoints = [...weeks.entries()].sort((a, b) => a[0] - b[0]).map(([week, c]) => ({ week, value: Number(c.weight_kg) }));
   const waistPoints = [...weeks.entries()].sort((a, b) => a[0] - b[0]).filter(([, c]) => c.waist_cm != null).map(([week, c]) => ({ week, value: Number(c.waist_cm) }));
@@ -86,7 +86,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
 
       <section className="mt-5 bg-surface border border-border rounded-xl p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-3xs font-semibold uppercase tracking-wider text-brand">Guarantee</h2>
+          <h2 className="text-3xs font-semibold uppercase tracking-wider text-brand">€400 coaching credit</h2>
           <span className={`rounded-full px-2 py-0.5 text-3xs font-semibold ${g.onTrack ? 'bg-brand-light text-brand-dark' : 'bg-ibf-red-light text-ibf-red'}`}>{g.onTrack ? 'On track' : 'Off track'}</span>
         </div>
         <ul className="mt-3 flex flex-col gap-2">
@@ -102,7 +102,7 @@ export default async function P2027MemberPage({ params }: { params: Promise<{ id
           <CallsAttended id={m.id} value={m.calls_attended} held={callsHeld(t.today)} />
         </div>
         <p className="mt-3 text-2xs text-neutral-400">
-          Hit your goal, or 4 extra weeks of 1-1 coaching, free. They must claim by {prettyDate(g.claimBy)} 2027 (14 days after finishing). Whether they hit the goal is your call.
+          If they do all of this and still miss their written goal, they get a €400 credit towards 1-1 coaching. They must claim in writing by {prettyDate(g.claimBy)} 2027. Count a recording as attended only if they had a genuine reason, told you, and watched it before the next call. The goal, the training and following the plan are your call.
         </p>
       </section>
 
