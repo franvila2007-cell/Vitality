@@ -24,7 +24,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 const KEEP_DAYS = 28;
 
 export async function kitchenRuns(admin: Admin, linkId: string): Promise<(KitchenRun & { plan_id: string })[]> {
-  const { data, error } = await admin.from('meal_plan_kitchen_runs').select('id, plan_id, slot, status, recipes, photos, created_at')
+  const { data, error } = await admin.from('meal_plan_kitchen_runs').select('id, plan_id, slot, status, recipes, photos, asked, created_at')
     .eq('link_id', linkId).gte('created_at', new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
   if (error) throw error;
   return data ?? [];

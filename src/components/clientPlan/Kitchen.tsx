@@ -14,7 +14,7 @@ const Card = ({ recipe: r, cost, onOpen }: { recipe: ClientRecipe; cost: number 
     <span><Photo recipe={r} sizes="(min-width: 600px) 340px, 88vw" /></span>
     <strong>{r.name}</strong>
     <small>{num(r.kcal)} kcal, {r.protein} g protein{cost !== null && `, about ${euro(cost)}`}</small>
-    <small data-buy={r.kitchen!.toBuy.length > 0}>{r.kitchen!.toBuy.length ? `To buy: ${r.kitchen!.toBuy.join(' and ')}` : 'You have everything'}</small>
+    <small data-buy={r.kitchen!.toBuy.length > 0}>{r.kitchen!.toBuy.length ? `To buy: ${r.kitchen!.toBuy.join(' and ')}` : r.kitchen!.listed.length ? 'At home or on your shopping list' : 'You have everything'}</small>
   </button>
 );
 

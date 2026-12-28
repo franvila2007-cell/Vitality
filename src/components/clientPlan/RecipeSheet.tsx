@@ -16,7 +16,7 @@ export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose 
           <p className={styles.eyebrow}>{label}</p>
           <h2><DishName name={recipe.name} /></h2>
           {recipe.why && <p className={styles.why}><Icon name="heart" />{recipe.why}</p>}
-          {recipe.kitchen && <p className={styles.why}><Icon name="heart" />{recipe.kitchen.toBuy.length ? `From your kitchen. To buy: ${recipe.kitchen.toBuy.join(' and ')}.` : 'From your kitchen. You have everything.'}</p>}
+          {recipe.kitchen && <p className={styles.why}><Icon name="heart" />{`From your kitchen. ${recipe.kitchen.toBuy.length ? `To buy: ${recipe.kitchen.toBuy.join(' and ')}. ` : ''}${recipe.kitchen.listed.length ? `On your shopping list: ${recipe.kitchen.listed.join(', ')}.` : recipe.kitchen.toBuy.length ? '' : 'You have everything.'}`}</p>}
           <dl className={styles.recipeMacros}>{macros.map(([v, l]) => <div key={l}><dd>{v}</dd><dt>{l}</dt></div>)}</dl>
           {cost && <p className={styles.plateCost}>{cost}</p>}
           <div className={styles.recipeCols}>

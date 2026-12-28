@@ -24,7 +24,7 @@ export type ClientRecipe = PlanMacros & {
   ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null; /** what it usually costs next to other foods, never a price */ cost: Band }[];
   steps: RecipeStep[];
   /** Made from their own kitchen: the day, and the foods they still need. Null for the plan's own recipes. */
-  kitchen: { made: string; toBuy: string[]; /** one of the newest options for its meal */ latest: boolean } | null;
+  kitchen: { made: string; toBuy: string[]; /** not at home, but on their shopping list when it was written */ listed: string[]; /** one of the newest options for its meal */ latest: boolean } | null;
 };
 
 export const GROUPS: Record<IngredientCategory, string> = {

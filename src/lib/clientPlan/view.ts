@@ -20,7 +20,7 @@ import { fillWeek, maltaToday, plusDays, weekday, weekOf } from './week';
 export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null };
 
 /** One press of "Make my recipes" */
-export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; created_at: string };
+export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; asked?: unknown; created_at: string };
 export type SavedArea = { town: string | null; budget: string | null; budget_euro: number | null };
 export type SavedKitchen = { have?: string[]; love?: string[]; updated?: string };
 
@@ -99,6 +99,10 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   const atHome = mine.filter((i) => have.includes(foodKey(i))).map((i) => i.id);
   const runs = [...(p.runs ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const now = p.now ?? Date.now();
+  const missing = (r: Recipe, buying: string[]) => {
+    const not = toBuy(r, atHome);
+    return { toBuy: not.filter((id) => !buying.includes(id)).map(nameOf), listed: not.filter((id) => buying.includes(id)).map(nameOf) };
+  };
   const making = runs.filter((r) => r.status === 'making' && Date.parse(r.created_at) > now - RUN_LIMIT_MS).map((r) => r.slot as ClientMeal['slot']);
   // The last try for each meal, and the last one that worked.
   const last = slotNames.size ? [...slotNames].flatMap((s) => runs.find((r) => r.slot === s) ?? []) : [];
@@ -112,7 +116,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       // Checked when it was written; the food rules are checked once more here, every time.
       if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
       theirs.add(key);
-      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), toBuy: toBuy(r, atHome).map(nameOf), latest: newest.has(run.id) } }));
+      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), ...missing(r, (run.asked as { buying?: string[] } | null)?.buying ?? []), latest: newest.has(run.id) } }));
     });
   }
 

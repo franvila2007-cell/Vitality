@@ -127,6 +127,11 @@ async function main() {
   p = (await open()).plan;
   const mine = p.recipes.filter((r) => r.kitchen);
   check('recipes show with what’s left to buy', mine.length === 2 && p.kitchen.making.length === 0 && mine[0].kitchen!.toBuy.join() === 'carrots' && mine[1].kitchen!.toBuy.length === 0, mine.map((m) => m.kitchen));
+  const runRow = db.meal_plan_kitchen_runs[0]; const was = runRow.asked;
+  runRow.asked = { buying: ['carrots'] };
+  const onList = (await open()).plan.recipes.find((r) => r.kitchen)!.kitchen!;
+  check('foods on the shopping list are not called extra shopping', onList.toBuy.length === 0 && onList.listed.join() === 'carrots', onList);
+  runRow.asked = was;
   check('only a photo that clearly is the dish is used', !!mine[0].photo && mine[1].photo === null);
   check('the week itself doesn’t change by itself', p.days.every((d) => d.meals.every((m) => !p.recipes.find((r) => r.key === m.choice)?.kitchen)));
   const tomorrow = plusDays(p.today, 1);
