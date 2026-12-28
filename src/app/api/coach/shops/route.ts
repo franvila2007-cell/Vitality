@@ -66,11 +66,15 @@ export async function POST(req: Request) {
     if (b.action === 'prices' && Array.isArray(b.rows) && b.rows.length && b.rows.length <= 500) {
       const rows = b.rows as { foodId?: unknown; product?: unknown; packG?: unknown; cents?: unknown; byWeight?: unknown }[];
       const ok = rows.every((r) => typeof r.foodId === 'string' && INGREDIENT_BY_ID.has(r.foodId) && typeof r.product === 'string' && r.product.length >= 1 && r.product.length <= 120 && int(r.packG, 50_000) && int(r.cents, 100_000));
-      if (!ok || new Set(rows.map((r) => r.foodId)).size !== rows.length) return no('Some lines aren’t complete, or a food is ticked twice.');
+      if (!ok || new Set(rows.map((r) => `${r.foodId}|${r.product}`)).size !== rows.length) return no('Some lines aren’t complete, or the same product is ticked twice for one food.');
+      const now = new Date().toISOString();
       const { error } = await admin.from('shop_products').upsert(rows.map((r) => ({
-        shop_id: shop.id, ingredient_id: r.foodId as string, name: r.product as string, pack_g: r.packG as number, price_cents: r.cents as number, by_weight: r.byWeight === true, checked_on: maltaToday(), updated_at: new Date().toISOString(),
-      })), { onConflict: 'shop_id,ingredient_id' });
+        shop_id: shop.id, ingredient_id: r.foodId as string, name: r.product as string, pack_g: r.packG as number, price_cents: r.cents as number, by_weight: r.byWeight === true, checked_on: maltaToday(), updated_at: now,
+      })), { onConflict: 'shop_id,ingredient_id,name' });
       if (error) throw error;
+      // A new list replaces every brand it had before for these foods, so an old price can't linger as the cheapest.
+      const { error: oldError } = await admin.from('shop_products').delete().eq('shop_id', shop.id).in('ingredient_id', [...new Set(rows.map((r) => r.foodId as string))]).lt('updated_at', now);
+      if (oldError) throw oldError;
       return NextResponse.json({ ok: true, saved: rows.length });
     }
     return no('Unknown action');

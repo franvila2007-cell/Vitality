@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { shopAmount, shopNeed } from '@/lib/clientPlan/buy';
 import { budgetSwaps, LEVELS } from '@/lib/clientPlan/budget';
 import { GROUPS, type ClientPlan } from '@/lib/clientPlan/plan';
-import { basket, compareShops, euro, plateCost, shopAmount, shoppingList, shoppingWeek, type ShoppingItem } from '@/lib/clientPlan/shopping';
+import { basket, compareShops, euro, plateCost, productFor, shoppingList, shoppingWeek, type ShoppingItem } from '@/lib/clientPlan/shopping';
 import { mondayOf, plusDays, shortDate } from '@/lib/clientPlan/week';
 import type { Point } from '@/lib/shops/near';
 import AreaForm from './AreaForm';
@@ -36,14 +37,17 @@ export default function Shopping({ plan, act, url, here }: { plan: ClientPlan; a
   const near = town && <NearShops key={budget} url={url} town={town} here={here} basket={new Map(compare?.rows.map((r) => [r.shop.id, r.cents]))} cheapestFirst={budget === 'low'} />;
 
   const row = (i: ShoppingItem) => {
-    const price = shop?.prices.find((p) => p.id === i.id);
+    const price = i.grams === null ? undefined : shop ? productFor(shop, i.id, i.grams) : undefined;
+    const brands = i.grams === null ? 0 : plan.shops.reduce((n, s) => n + s.prices.filter((p) => p.id === i.id).length, 0);
+    const need = shopNeed(i);
     return (
       <li key={i.id}>
         <button role="checkbox" aria-checked={got(i)} onClick={() => act.buy(week, i.id, !got(i))}>
           <i>{got(i) && <Icon name="tick" />}</i>
-          <span>{i.name}{price && i.grams !== null && <small>{price.name}</small>}</span>
-          <b>{shopAmount(i)}{price && i.grams !== null && <small>{euro(basket(shop!, [i]).cents)}</small>}</b>
+          <span>{i.name}{price && <small>{price.name}</small>}{need && <small>{need}</small>}</span>
+          <b>{shopAmount(i, price && !price.byWeight ? price.packG : undefined)}{price && <small>{euro(basket(shop!, [i]).cents)}</small>}</b>
         </button>
+        {brands > 1 && <button className={styles.brandsLink} onClick={() => act.open({ type: 'brands', week, ingredient: i.id })} aria-label={`Compare ${brands} prices for ${i.name}`}>Compare {brands} prices<Icon name="right" /></button>}
       </li>
     );
   };

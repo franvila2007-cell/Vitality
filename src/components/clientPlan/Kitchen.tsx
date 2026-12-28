@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { GROUPS, KITCHEN_MIN_FOODS, type ClientMeal, type ClientPlan, type ClientRecipe } from '@/lib/clientPlan/plan';
+import { COOKING, COOKING_LEVELS } from '@/lib/mealPlan/cooking';
+import { euro, plateCost } from '@/lib/clientPlan/shopping';
+import { canMake, GROUPS, KITCHEN_MIN_FOODS, type ClientMeal, type ClientPlan, type ClientRecipe } from '@/lib/clientPlan/plan';
 import { plusDays, shortDate } from '@/lib/clientPlan/week';
 import { Icon, num, Photo } from './parts';
 import type { PlanActions } from './PlanApp';
@@ -7,11 +9,11 @@ import styles from './plan.module.css';
 
 const GROUP_KEYS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
 
-const Card = ({ recipe: r, onOpen }: { recipe: ClientRecipe; onOpen: () => void }) => (
+const Card = ({ recipe: r, cost, onOpen }: { recipe: ClientRecipe; cost: number | null; onOpen: () => void }) => (
   <button className={styles.dishCard} onClick={onOpen}>
     <span><Photo recipe={r} sizes="(min-width: 600px) 340px, 88vw" /></span>
     <strong>{r.name}</strong>
-    <small>{num(r.kcal)} kcal, {r.protein} g protein</small>
+    <small>{num(r.kcal)} kcal, {r.protein} g protein{cost !== null && `, about ${euro(cost)}`}</small>
     <small data-buy={r.kitchen!.toBuy.length > 0}>{r.kitchen!.toBuy.length ? `To buy: ${r.kitchen!.toBuy.join(' and ')}` : 'You have everything'}</small>
   </button>
 );
@@ -19,13 +21,19 @@ const Card = ({ recipe: r, onOpen }: { recipe: ClientRecipe; onOpen: () => void 
 /** What they always have and love, and recipes made from it. */
 export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** the meal on the table now */ first: ClientMeal['slot']; act: PlanActions }) {
   const { kitchen } = plan;
-  const [slot, setSlot] = useState(kitchen.making ?? first);
+  const [slot, setSlot] = useState<ClientMeal['slot'] | 'every'>(first);
   const [more, setMore] = useState<string[]>([]);
+  const shop = plan.shops.find((s) => s.id === plan.shopId) ?? null;
   const made = plan.recipes.filter((r) => r.kitchen);
+  const earlier = made.filter((r) => !r.kitchen!.latest).slice(0, 12);
+  const card = (r: ClientRecipe) => <Card key={r.key} recipe={r} cost={shop && plateCost(shop, r)} onOpen={() => act.open({ type: 'view', recipeKey: r.key })} />;
   const foods = kitchen.foods;
+  const { making } = kitchen;
+  // With options still on screen, it's said next to them instead.
+  const failed = kitchen.failed.filter((m) => !made.some((r) => r.slot === m && r.kitchen!.latest));
+  const busy = slot === 'every' ? making.length > 0 : making.includes(slot);
+  const asks = slot === 'every' ? plan.slots.length : 1;
   const enough = kitchen.have.length >= KITCHEN_MIN_FOODS;
-  const protein = foods.some((f) => f.protein && kitchen.have.includes(f.key));
-  const labelOf = (s: ClientMeal['slot']) => plan.slots.find((x) => x.slot === s)!.label;
   const old = kitchen.updated && kitchen.updated <= plusDays(plan.today, -7);
 
   // Off, at home, loved, off again.
@@ -41,14 +49,38 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
     <div className={styles.section}>
       <p className={styles.eyebrow}>My kitchen</p>
       <h1>What’s always <em>at home?</em></h1>
-      <p className={styles.lead}>Tick what you usually have. We’ll write healthy recipes from it that fit your plan{plan.area.budget === 'low' || plan.area.budget === 'medium' ? ' and your budget' : ''}.</p>
+      <p className={styles.lead}>Tick what you usually have. We’ll write four healthy options for each meal from it and your shopping list, to fit your plan{plan.area.budget === 'low' || plan.area.budget === 'medium' ? ' and your budget' : ''}.</p>
 
-      {made.length > 0 && !kitchen.making && (
-        <section className={styles.made}>
-          <h2>Made from <em>your kitchen</em></h2>
-          <div>{made.slice(0, 9).map((r) => <Card key={r.key} recipe={r} onOpen={() => act.open({ type: 'view', recipeKey: r.key })} />)}</div>
-        </section>
+      {plan.slots.map(({ slot: m, label }) => {
+        const options = made.filter((r) => r.slot === m && r.kitchen!.latest);
+        if (!options.length && !making.includes(m)) return null;
+        return (
+          <section key={m} className={styles.made} aria-label={`${label} options`}>
+            <h2>{label} <em>options</em></h2>
+            {making.includes(m)
+              ? <p role="status" className={styles.hint}>Writing 4 new ones now. It takes a minute or two.</p>
+              : <>
+                  <div>{options.map(card)}</div>
+                  {kitchen.failed.includes(m) && <p role="status" className={styles.hint}>We couldn’t write good new ones this time. These are your last options.</p>}
+                  {canMake(kitchen) && kitchen.left > 0 && <p className={styles.fresh}>Not for you? <button className={styles.link} onClick={() => act.make(m)}>Make 4 new ones</button></p>}
+                </>}
+          </section>
+        );
+      })}
+      {earlier.length > 0 && (
+        <details className={`${styles.made} ${styles.earlier}`}>
+          <summary>Earlier options ({earlier.length})</summary>
+          <div>{earlier.map(card)}</div>
+        </details>
       )}
+
+      <section className={styles.level} aria-labelledby="cooking-level">
+        <h2 id="cooking-level">How do you like <em>your meals?</em></h2>
+        <div role="group" aria-labelledby="cooking-level">
+          {COOKING_LEVELS.map((l) => <button key={l} aria-pressed={kitchen.cooking === l} onClick={() => act.cooking(l)}>{COOKING[l].label}</button>)}
+        </div>
+        <p aria-live="polite">{COOKING[kitchen.cooking].about}</p>
+      </section>
 
       <p className={styles.legend}>
         <span><i><Icon name="tick" /></i>Tap once: at home</span>
@@ -81,28 +113,30 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
       })}
       <p className={styles.note}>We take salt and pepper as given.</p>
 
-      <div className={styles.make}>
-        {kitchen.making ? (
+      <div className={styles.make} data-rest={made.some((r) => r.kitchen!.latest) && !making.length}>
+        {making.length > 0 && (
           <div role="status" className={styles.writing}>
             <b><i /><i /><i /></b>
-            <p><strong>Writing your {kitchen.making} recipes</strong>It can take a couple of minutes. You can look around, or close this and come back.</p>
+            <p><strong>Writing your {making.length === plan.slots.length && making.length > 1 ? 'meal' : making.join(' and ')} options</strong>It takes a minute or two. You can look around, or close this and come back.</p>
           </div>
-        ) : (
+        )}
+        {making.length < plan.slots.length && (
           <>
-            {kitchen.failed && <p role="status" className={styles.hint}>We couldn’t write a good {kitchen.failed} from these foods. Add a few more and try again.</p>}
+            {failed.length > 0 && <p role="status" className={styles.hint}>We couldn’t write a good {failed.join(' or ')} from these foods. Add a few more and try again.</p>}
             {plan.slots.length > 1 && (
               <div role="group" aria-label="Which meal?">
-                {plan.slots.map((s) => <button key={s.slot} aria-pressed={slot === s.slot} onClick={() => setSlot(s.slot)}>{s.label}</button>)}
+                {([{ slot: 'every', label: 'All' }, ...plan.slots] as const).map((s) => <button key={s.slot} aria-pressed={slot === s.slot} onClick={() => setSlot(s.slot)}>{s.label}</button>)}
               </div>
             )}
             <div className={styles.acts}>
-              <button className={styles.primary} disabled={!enough || !protein || !kitchen.left} onClick={() => act.make(slot)}>Make my {labelOf(slot).toLowerCase()} recipes</button>
+              <button className={styles.primary} disabled={!canMake(kitchen) || kitchen.left < asks || busy} onClick={() => act.make(slot)}>{slot === 'every' ? 'Make 4 options for every meal' : `Make 4 ${slot} options`}</button>
             </div>
             <p aria-live="polite">
               {!kitchen.left ? 'That’s all the new recipes for now. Come back tomorrow.'
+                : kitchen.left < asks ? 'You have a few new recipes left today. Pick one meal.'
                 : !enough ? `Pick ${KITCHEN_MIN_FOODS - kitchen.have.length} more to start.`
-                : !protein ? 'Add something with protein, like eggs, fish, meat or beans.'
-                : `${kitchen.have.length} foods at home`}
+                : !canMake(kitchen) ? 'Add something with protein, like eggs, fish, meat or beans.'
+                : `${kitchen.have.length} foods at home, ${COOKING[kitchen.cooking].label.toLowerCase()} cooking`}
             </p>
           </>
         )}

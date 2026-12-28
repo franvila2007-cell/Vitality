@@ -109,7 +109,7 @@ async function main() {
   check('nothing private reaches the page', !/[Ss]ecret/.test(JSON.stringify((await open()).plan)));
 
   // ── my kitchen on a budget ──────────────────────────────────────────────
-  const ask = { intake: { ...intake, rules: rules({ excludedTags: ['shellfish'] }), allowed: allowedIngredients(rules()), usage: null } as unknown as KitchenAsk['intake'], meal, have: ['chicken_breast', 'potatoes', 'butter', 'salmon'], love: [], avoid: [] };
+  const ask = { intake: { ...intake, rules: rules({ excludedTags: ['shellfish'] }), allowed: allowedIngredients(rules()), usage: null } as unknown as KitchenAsk['intake'], meal, have: ['chicken_breast', 'potatoes', 'butter', 'salmon'], love: [], avoid: [], cooking: 'medium' as const };
   const costly = Object.keys(allBands()).filter((id) => allBands()[id] === 'high');
   const tight: KitchenAsk = { ...ask, budget: { level: 'low', costly } };
   const could = (p: string) => p.split('Could buy:')[1];

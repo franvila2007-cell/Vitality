@@ -2,11 +2,13 @@
 // gave us, with the day they were checked: a food without one is left out of
 // the total and said so, never guessed. Pure, used by the server and the browser.
 import type { IngredientCategory } from '@/lib/mealPlan/ingredientTypes';
+import { boughtGrams, packs } from './buy';
 import type { ClientPlan, ClientRecipe } from './plan';
 import { mondayOf, plusDays } from './week';
 
 export type ShopPrice = { id: string; name: string; packG: number; cents: number; byWeight: boolean; checked: string };
-export type ClientShop = { id: string; name: string; prices: ShopPrice[] };
+/** prices can hold several brands of one food. picked: the brand they chose, by food. */
+export type ClientShop = { id: string; name: string; prices: ShopPrice[]; picked?: Record<string, string> };
 /** Older prices than this no longer count. */
 export const PRICE_DAYS = 60;
 
@@ -31,14 +33,32 @@ export function shoppingList(plan: Pick<ClientPlan, 'days' | 'recipes' | 'today'
 /** The week the list opens on: this one, or next week once only Sunday is left. */
 export const shoppingWeek = (today: string) => (plusDays(mondayOf(today), 6) === today ? plusDays(today, 1) : mondayOf(today));
 
-/** What they pay at the till: whole packs, or the grams they take when it's sold loose. */
-const till = (p: ShopPrice, grams: number) => (p.byWeight ? (p.cents * grams) / p.packG : p.cents * Math.ceil(grams / p.packG));
+/** What they pay at the till: whole packs, or what they'd put on the scales when it's sold loose. */
+const till = (p: ShopPrice, grams: number) => (p.byWeight ? (p.cents * boughtGrams(p.id, grams)) / p.packG : p.cents * packs(grams, p.packG));
+
+/** The product that counts for a food: the brand they chose, else the cheapest one for the amount they need. */
+export function productFor(shop: ClientShop, id: string, grams: number): ShopPrice | undefined {
+  const all = shop.prices.filter((p) => p.id === id);
+  return all.find((p) => p.name === shop.picked?.[id]) ?? all.sort((a, b) => till(a, grams) - till(b, grams) || a.cents / a.packG - b.cents / b.packG)[0];
+}
+
+/** For one plate: the brand they chose, else the best value by weight. A plate uses part of a pack, so pack size doesn't matter. */
+export function plateProduct(shop: ClientShop, id: string): ShopPrice | undefined {
+  const all = shop.prices.filter((p) => p.id === id);
+  return all.find((p) => p.name === shop.picked?.[id]) ?? all.sort((a, b) => a.cents / a.packG - b.cents / b.packG)[0];
+}
+
+/** Every brand with a price for a food, by shop, cheapest first: what they'd pay for what they need, and by the kilo. */
+export const brandsOf = (shops: ClientShop[], id: string, grams: number) => shops.map((shop) => ({
+  shop, used: productFor(shop, id, grams),
+  brands: shop.prices.filter((p) => p.id === id).map((p) => ({ p, pay: Math.round(till(p, grams)), perKg: Math.round((p.cents / p.packG) * 1000) })).sort((a, b) => a.pay - b.pay || a.perKg - b.perKg),
+})).filter((s) => s.brands.length);
 
 export type Basket = { shop: ClientShop; /** cents, for the foods with a price */ cents: number; priced: string[]; missing: string[]; /** oldest check among the prices used */ checked: string | null };
 
 export function basket(shop: ClientShop, items: ShoppingItem[]): Basket {
   const weighed = items.filter((i) => i.grams !== null);
-  const used = weighed.flatMap((i) => { const p = shop.prices.find((x) => x.id === i.id); return p ? [{ i, p }] : []; });
+  const used = weighed.flatMap((i) => { const p = productFor(shop, i.id, i.grams!); return p ? [{ i, p }] : []; });
   return {
     shop, cents: Math.round(used.reduce((s, { i, p }) => s + till(p, i.grams!), 0)),
     priced: used.map(({ i }) => i.id), missing: weighed.filter((i) => !used.some((u) => u.i.id === i.id)).map((i) => i.id),
@@ -59,7 +79,7 @@ export function plateCost(shop: ClientShop, r: Pick<ClientRecipe, 'ingredients'>
   let cents = 0;
   for (const i of r.ingredients) {
     if (i.grams === null) continue;
-    const p = shop.prices.find((x) => x.id === i.id);
+    const p = plateProduct(shop, i.id);
     if (!p) return null;
     cents += (p.cents * i.grams) / p.packG;
   }
@@ -67,8 +87,3 @@ export function plateCost(shop: ClientShop, r: Pick<ClientRecipe, 'ingredients'>
 }
 
 export const euro = (cents: number) => `€${(cents / 100).toFixed(2)}`;
-
-const EGG_G = 50;
-/** An amount the way you'd shop for it. */
-export const shopAmount = (i: Pick<ShoppingItem, 'id' | 'grams'>) =>
-  i.grams === null ? 'a little' : i.id === 'eggs' ? `${Math.ceil(i.grams / EGG_G)} eggs` : i.grams >= 1000 ? `${Number((i.grams / 1000).toFixed(2))} kg` : `${Math.round(i.grams)} g`;

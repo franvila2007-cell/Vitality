@@ -270,6 +270,7 @@ html:has(.sheet[open]) { overflow: hidden; }
 .make > div:not(.acts):not(.writing), .choose, .till > div[role] { display: flex; gap: 6px; }
 .page .make > div[role='group'] button, .page .choose button, .page .till > div[role] button { flex: 1 1 0; min-height: 44px; padding: 0 8px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 14.5px; font-weight: 600; text-align: center; }
 .page .make > div[role='group'] button[aria-pressed='true'], .page .choose button[aria-pressed='true'], .page .till > div[role] button[aria-pressed='true'] { background: var(--deep); border-color: var(--deep); color: #ffffff; }
+.make[data-rest='true'] { position: static; }
 .make .acts { margin-top: 10px; }
 .page .make .primary:disabled { opacity: 0.45; box-shadow: none; }
 .make > p { margin-top: 8px; font-size: 14px; color: var(--mut); }
@@ -281,7 +282,7 @@ html:has(.sheet[open]) { overflow: hidden; }
 .writing i:nth-child(2) { animation-delay: 0.15s; }
 .writing i:nth-child(3) { animation-delay: 0.3s; }
 .made { margin-top: 26px; }
-.made > div { display: flex; gap: 14px; margin: 14px -16px 0; padding: 0 16px 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
+.made > div { display: flex; align-items: flex-start; gap: 14px; margin: 14px -16px 0; padding: 0 16px 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
 .made > div::-webkit-scrollbar { display: none; }
 .page .dishCard { flex: 0 0 min(74vw, 290px); scroll-snap-align: start; padding-bottom: 16px; border-radius: 22px; background: #ffffff; border: 1px solid var(--line); box-shadow: 0 16px 30px -22px rgb(13 43 46 / 0.5); overflow: hidden; }
 .dishCard > span:first-child { position: relative; display: block; aspect-ratio: 2 / 1; background: var(--mint); }
@@ -291,6 +292,26 @@ html:has(.sheet[open]) { overflow: hidden; }
 .dishCard small { margin-top: 4px; font-size: 14px; color: var(--mut); }
 .dishCard small + small { color: #13827f; font-weight: 600; }
 .dishCard small[data-buy='true'] { color: #854f0b; }
+.fresh { margin-top: 12px; font-size: 15px; color: var(--mut); }
+.page .fresh .link { min-height: 44px; }
+.earlier summary { min-height: 44px; padding: 10px 0; font-weight: 700; color: #13827f; cursor: pointer; }
+.level { margin-top: 30px; }
+.level > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 14px; padding: 5px; border-radius: 99px; background: var(--mint); border: 1px solid var(--edge); }
+.page .level button { min-height: 48px; border-radius: 99px; font-size: 15.5px; font-weight: 700; text-align: center; color: #13827f; transition: background 0.18s, color 0.18s; }
+.page .level button[aria-pressed='true'] { background: var(--deep); color: #ffffff; }
+.level > p { margin-top: 10px; font-size: 15px; color: var(--mut); }
+.list li:has(.brandsLink) { border-bottom: 1px solid var(--line); }
+.page .list li:has(.brandsLink) > button { border-bottom: 0; }
+.page .list .brandsLink { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 44px; padding: 0; margin: -8px 0 2px 42px; font-size: 14.5px; font-weight: 700; color: #13827f; }
+.brandsLink .icon { width: 15px; height: 15px; }
+.brands section { margin-top: 20px; }
+.brands section ul { margin-top: 8px; }
+.brands section li { padding: 4px 0; border: 0; }
+.page .brands section li button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 62px; padding: 10px 16px; border-radius: 16px; background: #ffffff; border: 1.5px solid var(--line); text-align: left; color: var(--ink); }
+.page .brands section li button[aria-pressed='true'] { background: #e1f6f2; border-color: var(--aqua); }
+.brands section li b { font-size: 16px; color: var(--ink); }
+.brands section li strong { flex: none; text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; }
+.brands section li strong small { color: #13827f; }
 .choose { max-width: 360px; margin-top: 18px; }
 .till { margin-top: 18px; padding: 18px; border-radius: 22px; background: var(--deep); color: #ffffff; }
 .till > p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; color: rgb(255 255 255 / 0.85); }

@@ -1,5 +1,6 @@
 // The shape of a client's plan page, shared by the server and the browser.
 import type { IngredientCategory } from '@/lib/mealPlan/ingredientTypes';
+import type { Cooking } from '@/lib/mealPlan/cooking';
 import type { RecipeStep } from '@/lib/mealPlan/steps';
 import type { MealSlot } from '@/lib/mealPlan/targets';
 import type { Level } from './budget';
@@ -23,7 +24,7 @@ export type ClientRecipe = PlanMacros & {
   ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null; /** what it usually costs next to other foods, never a price */ cost: Band }[];
   steps: RecipeStep[];
   /** Made from their own kitchen: the day, and the foods they still need. Null for the plan's own recipes. */
-  kitchen: { made: string; toBuy: string[] } | null;
+  kitchen: { made: string; toBuy: string[]; /** one of the newest options for its meal */ latest: boolean } | null;
 };
 
 export const GROUPS: Record<IngredientCategory, string> = {
@@ -41,11 +42,15 @@ export type Kitchen = {
   /** The day they last changed it; null when nothing is saved yet (then love holds what their form said they enjoy) */
   updated: string | null;
   /** Recipes being written right now, or the last try that didn't work out */
-  making: MealSlot | null;
-  failed: MealSlot | null;
-  /** How many more times they can ask today */
+  making: MealSlot[];
+  failed: MealSlot[];
+  /** How much they like to cook */
+  cooking: Cooking;
+  /** How many more times they can ask today, one meal at a time */
   left: number;
 };
+/** Enough at home to write good recipes from. */
+export const canMake = (k: Kitchen) => k.have.length >= KITCHEN_MIN_FOODS && k.foods.some((f) => f.protein && k.have.includes(f.key));
 export type ClientMeal = {
   slot: MealSlot;
   /** a recipe key, or 'out' */

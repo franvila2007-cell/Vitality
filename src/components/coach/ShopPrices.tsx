@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { shortDate } from '@/lib/clientPlan/week';
 import { isComplete, readPriceFile, suggested, type PriceRow } from '@/lib/shops/priceFile';
 
-export type ShopRow = { id: string; name: string; live: boolean; priced: number; old: number; checked: string | null };
+export type ShopRow = { id: string; name: string; live: boolean; priced: number; products: number; old: number; checked: string | null };
 type Food = { id: string; name: string };
 const button = 'rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50';
 const primary = 'rounded-lg bg-brand text-white px-4 py-2 text-sm font-semibold disabled:opacity-40';
@@ -19,7 +19,7 @@ function Import({ shop, foods, onSave, onClose }: { shop: ShopRow; foods: Food[]
   const read = (t: string) => { const r = readPriceFile(t); setRows(r); setPicked(new Set(suggested(r))); };
   const edit = (line: number, change: Partial<PriceRow>) => setRows((all) => all!.map((r) => (r.line === line ? { ...r, ...change } : r)));
   const chosen = (rows ?? []).filter((r) => picked.has(r.line) && isComplete(r));
-  const twice = chosen.length !== new Set(chosen.map((r) => r.foodId)).size;
+  const twice = chosen.length !== new Set(chosen.map((r) => `${r.foodId}|${r.product}`)).size;
   const matched = (rows ?? []).filter((r) => r.foodId);
 
   if (!rows?.length) {
@@ -41,7 +41,7 @@ function Import({ shop, foods, onSave, onClose }: { shop: ShopRow; foods: Food[]
   }
   return (
     <div className="mt-3 border-t border-border pt-3">
-      <p className="text-sm"><b>{matched.length}</b> of {rows.length} lines look like foods in our recipes. Ticked ones are certain; check the rest yourself.</p>
+      <p className="text-sm"><b>{matched.length}</b> of {rows.length} lines look like foods in our recipes. Ticked ones are certain; check the rest yourself. You can tick several brands of one food, and clients can compare them. This replaces the prices we had for these foods.</p>
       <ul className="mt-2 divide-y divide-border">
         {matched.map((r) => (
           <li key={r.line} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
@@ -57,7 +57,7 @@ function Import({ shop, foods, onSave, onClose }: { shop: ShopRow; foods: Food[]
           </li>
         ))}
       </ul>
-      {twice && <p className="mt-2 text-sm text-status-bad-text">A food is ticked twice. Keep one product for each food.</p>}
+      {twice && <p className="mt-2 text-sm text-status-bad-text">The same product is ticked twice for one food. Keep one of them.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={primary} disabled={!chosen.length || twice || busy} onClick={async () => { setBusy(true); if (await onSave(chosen)) onClose(); else setBusy(false); }}>{busy ? 'Saving…' : `Save ${chosen.length} prices for ${shop.name}`}</button>
         <button className={button} onClick={onClose}>Cancel</button>
@@ -90,7 +90,7 @@ export default function ShopPrices({ shops, foods, sheet }: { shops: ShopRow[]; 
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1 basis-48">
                 <h2 className="text-base font-semibold">{s.name}</h2>
-                <p className="text-2xs text-neutral-500">{s.priced} of {foods.length} foods priced{s.old > 0 && `, ${s.old} too old to show`}{s.checked && `. Last added ${shortDate(s.checked)}`}</p>
+                <p className="text-2xs text-neutral-500">{s.priced} of {foods.length} foods priced{s.products > s.priced && `, ${s.products} products`}{s.old > 0 && `, ${s.old} too old to show`}{s.checked && `. Last added ${shortDate(s.checked)}`}</p>
               </div>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.live} onChange={(e) => { if (!e.target.checked || confirm(`Show ${s.name}'s name and prices to your clients? Only do this once ${s.name} has agreed.`)) post({ action: 'live', shop: s.id, live: !s.live }); }} />Clients can see it</label>
               <button className={button} onClick={() => setOpen(open === s.id ? null : s.id)}>Add prices</button>

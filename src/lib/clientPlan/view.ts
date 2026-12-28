@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Recipe } from '@/lib/mealPlan/recipes';
 import { kitchenIngredients } from '@/lib/mealPlan/intake';
+import { cookingFromForm, isCooking } from '@/lib/mealPlan/cooking';
 import { toBuy } from '@/lib/mealPlan/kitchen';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import { stepsOf } from '@/lib/mealPlan/steps';
@@ -45,14 +46,15 @@ function likedIn(r: Recipe, liked: Set<string>): string[] {
 
 /** A run that never finished counts as failed after this long. */
 export const RUN_LIMIT_MS = 6 * 60_000;
-export const RUNS_A_DAY = 4;
-export const RUNS_A_WEEK = 12;
+/** One run is four options for one meal. */
+export const RUNS_A_DAY = 9;
+export const RUNS_A_WEEK = 24;
 export function runsLeft(runs: { created_at: string }[], now: number): number {
   const since = (ms: number) => runs.filter((r) => Date.parse(r.created_at) > now - ms).length;
   return Math.max(0, Math.min(RUNS_A_DAY - since(86_400_000), RUNS_A_WEEK - since(7 * 86_400_000)));
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; bands?: Bands }): ClientPlan {
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; cooking?: string | null; bands?: Bands }): ClientPlan {
   const { state, today, bands = allBands() } = p;
   const keys = recipeKeys(state.recipes!);
   // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
@@ -97,7 +99,10 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   const atHome = mine.filter((i) => have.includes(foodKey(i))).map((i) => i.id);
   const runs = [...(p.runs ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const now = p.now ?? Date.now();
-  const making = runs.find((r) => r.status === 'making' && Date.parse(r.created_at) > now - RUN_LIMIT_MS);
+  const making = runs.filter((r) => r.status === 'making' && Date.parse(r.created_at) > now - RUN_LIMIT_MS).map((r) => r.slot as ClientMeal['slot']);
+  // The last try for each meal, and the last one that worked.
+  const last = slotNames.size ? [...slotNames].flatMap((s) => runs.find((r) => r.slot === s) ?? []) : [];
+  const newest = new Set([...slotNames].flatMap((s) => runs.find((r) => r.slot === s && r.status === 'done')?.id ?? []));
   const theirs = new Set(recipes.map((r) => r.key));
   for (const run of runs) {
     const list = (run.recipes ?? []) as Recipe[];
@@ -107,7 +112,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       // Checked when it was written; the food rules are checked once more here, every time.
       if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
       theirs.add(key);
-      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), toBuy: toBuy(r, atHome).map(nameOf) } }));
+      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), toBuy: toBuy(r, atHome).map(nameOf), latest: newest.has(run.id) } }));
     });
   }
 
@@ -137,8 +142,9 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     kitchen: {
       foods, have, love: p.kitchen?.updated ? known(p.kitchen.love).filter((k) => have.includes(k)) : have,
       updated: p.kitchen?.updated ?? null,
-      making: making ? (making.slot as ClientMeal['slot']) : null,
-      failed: !making && runs[0] && runs[0].status !== 'done' && Date.parse(runs[0].created_at) > now - 3_600_000 ? (runs[0].slot as ClientMeal['slot']) : null,
+      making,
+      failed: last.filter((r) => r.status !== 'done' && !making.includes(r.slot as ClientMeal['slot']) && Date.parse(r.created_at) > now - 3_600_000).map((r) => r.slot as ClientMeal['slot']),
+      cooking: isCooking(p.cooking) ? p.cooking : cookingFromForm(personal?.brief ?? [], state.intake!.cookingTime ?? ''),
       left: runsLeft(runs, now),
     },
     area: {

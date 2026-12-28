@@ -383,13 +383,13 @@ export type Database = {
         { id?: string; request_id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; approved_at?: string | null; approved_by?: string | null; pdf_path?: string | null; drafted_at?: string | null; draft_id?: string | null; created_at?: string; updated_at?: string }
       >;
       meal_plan_links: Table<
-        { id: string; request_id: string; token: string; enabled: boolean; training: string | null; first_opened_at: string | null; last_opened_at: string | null; kitchen: Json; shop_id: string | null; town: string | null; budget: string | null; budget_euro: number | null; created_at: string; updated_at: string },
+        { id: string; request_id: string; token: string; enabled: boolean; training: string | null; first_opened_at: string | null; last_opened_at: string | null; kitchen: Json; shop_id: string | null; town: string | null; budget: string | null; budget_euro: number | null; cooking: string | null; brands: Json; created_at: string; updated_at: string },
         { request_id: string; token: string; id?: string; enabled?: boolean; training?: string | null },
-        { token?: string; enabled?: boolean; training?: string | null; first_opened_at?: string | null; last_opened_at?: string | null; kitchen?: Json; shop_id?: string | null; town?: string | null; budget?: string | null; budget_euro?: number | null; updated_at?: string }
+        { token?: string; enabled?: boolean; training?: string | null; first_opened_at?: string | null; last_opened_at?: string | null; kitchen?: Json; shop_id?: string | null; town?: string | null; budget?: string | null; budget_euro?: number | null; cooking?: string | null; brands?: Json; updated_at?: string }
       >;
       meal_plan_kitchen_runs: Table<
-        { id: string; link_id: string; plan_id: string; slot: string; status: string; recipes: Json; photos: Json; usage: Json; created_at: string },
-        { id?: string; link_id: string; plan_id: string; slot: string; status?: string },
+        { id: string; link_id: string; plan_id: string; slot: string; status: string; asked: Json; recipes: Json; photos: Json; usage: Json; created_at: string },
+        { id?: string; link_id: string; plan_id: string; slot: string; status?: string; asked?: Json },
         { status?: string; recipes?: Json; photos?: Json; usage?: Json }
       >;
       meal_plan_shopping: Table<

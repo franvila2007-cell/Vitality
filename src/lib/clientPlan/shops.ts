@@ -6,15 +6,21 @@ import { allBands, type Bands } from './foodCosts';
 import { PRICE_DAYS, type ClientShop } from './shopping';
 import { plusDays } from './week';
 
-export async function pricesFor(admin: ReturnType<typeof createAdminClient>, ingredientIds: string[], today: string): Promise<ClientShop[]> {
+export async function pricesFor(admin: ReturnType<typeof createAdminClient>, ingredientIds: string[], today: string, brands: unknown = {}): Promise<ClientShop[]> {
   const { data: shops, error } = await admin.from('shops').select('id, name').eq('live', true).order('name');
   if (error) throw error;
   if (!shops.length || !ingredientIds.length) return [];
-  // One request per shop: a single answer holds at most 1,000 rows.
+  const chosen = (brands ?? {}) as Record<string, Record<string, string> | undefined>;
+  // A single answer holds at most 1,000 rows.
   const all = await Promise.all(shops.map(async (s): Promise<ClientShop> => {
-    const { data, error: e } = await admin.from('shop_products').select('ingredient_id, name, pack_g, price_cents, by_weight, checked_on').eq('shop_id', s.id).in('ingredient_id', ingredientIds).gte('checked_on', plusDays(today, -PRICE_DAYS));
-    if (e) throw e;
-    return { id: s.id, name: s.name, prices: data.map((p) => ({ id: p.ingredient_id, name: p.name, packG: p.pack_g, cents: p.price_cents, byWeight: p.by_weight, checked: p.checked_on })) };
+    const data = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error: e } = await admin.from('shop_products').select('ingredient_id, name, pack_g, price_cents, by_weight, checked_on').eq('shop_id', s.id).in('ingredient_id', ingredientIds).gte('checked_on', plusDays(today, -PRICE_DAYS)).order('ingredient_id').order('name').range(from, from + 999);
+      if (e) throw e;
+      data.push(...page);
+      if (page.length < 1000) break;
+    }
+    return { id: s.id, name: s.name, picked: chosen[s.id] ?? {}, prices: data.map((p) => ({ id: p.ingredient_id, name: p.name, packG: p.pack_g, cents: p.price_cents, byWeight: p.by_weight, checked: p.checked_on })) };
   }));
   return all.filter((s) => s.prices.length);
 }

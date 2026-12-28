@@ -111,9 +111,12 @@ export function readPriceFile(text: string): PriceRow[] {
 
 const perKg = (r: PriceRow) => r.cents! / r.packG!;
 export const isComplete = (r: PriceRow) => !!r.foodId && !!r.packG && !!r.cents;
-/** One product per food: of those that are certain and complete, the best value. Returns their line numbers. */
+/** Every certain, complete line, each brand once: the best value where a name comes twice. Returns their line numbers. */
 export function suggested(rows: PriceRow[]): number[] {
   const best = new Map<string, PriceRow>();
-  for (const r of rows) if (r.sure && isComplete(r) && (!best.has(r.foodId!) || perKg(r) < perKg(best.get(r.foodId!)!))) best.set(r.foodId!, r);
+  for (const r of rows) {
+    const key = `${r.foodId}|${r.product}`;
+    if (r.sure && isComplete(r) && (!best.has(key) || perKg(r) < perKg(best.get(key)!))) best.set(key, r);
+  }
   return [...best.values()].map((r) => r.line);
 }

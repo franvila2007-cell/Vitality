@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { budgetSwaps, levelOfEuro, type Level } from '@/lib/clientPlan/budget';
 import { answered, chargeOf, isHigher, roughKcal, type ChargeTier, type OtherSize } from '@/lib/clientPlan/charge';
-import { plannedKcal, type ClientMeal, type ClientPlan, type TrainingTime } from '@/lib/clientPlan/plan';
-import { euro, plateCost } from '@/lib/clientPlan/shopping';
+import type { Cooking } from '@/lib/mealPlan/cooking';
+import { canMake, plannedKcal, type ClientMeal, type ClientPlan, type TrainingTime } from '@/lib/clientPlan/plan';
+import { euro, plateCost, shoppingList } from '@/lib/clientPlan/shopping';
 import { maltaToday, plusDays } from '@/lib/clientPlan/week';
 import type { Point } from '@/lib/shops/near';
 import AreaForm from './AreaForm';
+import BrandsSheet from './BrandsSheet';
 import { Cheer } from './Charge';
 import CookMode, { clock } from './CookMode';
 import DayView, { DayStrip } from './DayView';
@@ -27,7 +29,7 @@ import styles from './plan.module.css';
 // background, one at a time and in order; if one can't be saved it's undone.
 
 type Slot = ClientMeal['slot'];
-type Layer = { type: 'area' } | { type: 'swaps'; week: string } | { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'cook'; day: string; slot: Slot; step: number };
+type Layer = { type: 'area' } | { type: 'brands'; week: string; ingredient: string } | { type: 'swaps'; week: string } | { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'cook'; day: string; slot: Slot; step: number };
 type Timer = { id: string; day: string; slot: Slot; recipeKey: string; step: number; endsAt: number };
 export type PlanActions = {
   open: (layer: Layer) => void;
@@ -40,8 +42,15 @@ export type PlanActions = {
   train: (when: TrainingTime) => void;
   /** Foods always at home and loved, as food keys */
   kitchen: (have: string[], love: string[]) => void;
-  /** Writes new recipes for a meal from what's at home */
-  make: (slot: Slot) => void;
+  /** Writes four new options for a meal, or for every meal, from what's at home */
+  make: (slot: Slot | 'every') => void;
+  /** "Not for you?" on a day: four new options, or My kitchen first when we don't know what's at home */
+  fresh: (slot: Slot) => void;
+  /** To My kitchen, at the meal on the table */
+  toKitchen: () => void;
+  cooking: (level: Cooking) => void;
+  /** The brand to buy at a shop; null is the cheapest */
+  brand: (shop: string, ingredient: string, name: string | null) => void;
   /** Their town and budget. Where they stand stays on this phone, until the page closes. */
   area: (area: { town: string; budget: Level; euro: number | null }, here: Point | null) => void;
   shop: (id: string) => void;
@@ -140,7 +149,7 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
 
   // Recipes being written, or just written and waiting for their photos: look again every few seconds.
   const photosDue = useRef(0);
-  const { making } = plan.kitchen;
+  const making = plan.kitchen.making.length > 0;
   const bare = plan.recipes.some((r) => r.kitchen?.made === plan.today && !r.photo);
   useEffect(() => { if (making) photosDue.current = Date.now() + 8 * 60_000; }, [making]);
   useEffect(() => {
@@ -222,8 +231,26 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
       const { kitchen } = plan;
       // What's on screen is what we cook from, also when they changed nothing.
       send({ action: 'kitchen', have: kitchen.have, love: kitchen.love });
-      setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: slot, failed: null, updated: p.today } }));
-      send({ action: 'cook_from_kitchen', slot }, () => setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: null } })), undefined, true);
+      const slots = slot === 'every' ? plan.slots.map((s) => s.slot) : [slot];
+      setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: [...p.kitchen.making, ...slots], failed: p.kitchen.failed.filter((s) => !slots.includes(s)), left: Math.max(0, p.kitchen.left - slots.length), updated: p.today } }));
+      send({ action: 'cook_from_kitchen', slot }, () => setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, making: p.kitchen.making.filter((s) => !slots.includes(s)), left: kitchen.left } })), undefined, true);
+    },
+    fresh: (slot) => {
+      if (plan.kitchen.updated && canMake(plan.kitchen)) return act.make(slot);
+      pickTab('kitchen');
+      setToast({ text: 'Tell us what’s at home first' });
+    },
+    toKitchen: () => pickTab('kitchen'),
+    cooking: (cooking) => {
+      const before = plan.kitchen.cooking;
+      setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, cooking } }));
+      send({ action: 'cooking', level: cooking }, () => setPlan((p) => (p.kitchen.cooking === cooking ? { ...p, kitchen: { ...p.kitchen, cooking: before } } : p)));
+    },
+    brand: (shopId, ingredient, name) => {
+      const before = plan.shops.find((s) => s.id === shopId)?.picked?.[ingredient] ?? null;
+      const set = (n: string | null) => setPlan((p) => ({ ...p, shops: p.shops.map((s) => (s.id !== shopId ? s : { ...s, picked: Object.fromEntries([...Object.entries(s.picked ?? {}).filter(([k]) => k !== ingredient), ...(n ? [[ingredient, n]] : [])]) })) }));
+      set(name);
+      send({ action: 'brand', shop: shopId, ingredient, name }, () => set(before));
     },
     area: (next, at) => {
       const before = plan.area;
@@ -347,6 +374,10 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
           const use = (s: (typeof swaps)[number]) => act.swap(s.day, s.slot, s.to.key);
           return <SwapsSheet key={i} swaps={swaps} onSwap={use} onClose={() => close()} onAll={() => { swaps.forEach(use); close(); setToast({ text: 'Your list is updated' }); }} />;
         }
+        if (l.type === 'brands') {
+          const item = shoppingList(plan, l.week).find((x) => x.id === l.ingredient);
+          return item ? <BrandsSheet key={i} item={item} shops={plan.shops} shopId={plan.shopId} onPick={(s, n) => act.brand(s, item.id, n)} onClose={() => close()} /> : null;
+        }
         if (l.type === 'view') {
           const recipe = plan.recipes.find((r) => r.key === l.recipeKey);
           if (!recipe) return null;
@@ -396,7 +427,7 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
           {soonest.endsAt > now ? <>Timer <b>{clock(soonest.endsAt - now)}</b></> : <b>Time’s up</b>}
         </button>
       )}
-      <TabBar tab={tab} busy={!!making} onPick={pickTab} />
+      <TabBar tab={tab} busy={making} onPick={pickTab} />
       <Cheer tier={cheer?.tier ?? null} />
       <p className={styles.toast} role="status" data-on={!!toast}>{toast?.text}</p>
     </div>

@@ -1,5 +1,6 @@
 import type { Section } from '@/lib/assessment/questions';
 import { HEARD_QUESTIONS } from '@/lib/crm/heard';
+import { COOKING_OPTIONS } from './cooking';
 
 // Single source of truth for the V Plans form — meal-plan requests from
 // Vitality's own clients. The public form at /vitality-meal-plan renders from this,
@@ -93,6 +94,7 @@ export const V_PLAN_SECTIONS: Section[] = [
     questions: [
       { id: 'cooking_time', type: 'choice', label: 'How much time can you spend cooking daily?', required: true, options: ['Under 15 min', '15–30 min', '30–60 min', '1 hour+'] },
       { id: 'cooking_confidence', type: 'scale', label: 'How confident are you in the kitchen?', required: true, scaleLabels: ['Beginner', 'Very confident'] },
+      { id: 'cooking_level', type: 'choice', label: 'How do you like your meals?', hint: 'You can change this any time in your plan.', options: COOKING_OPTIONS },
       { id: 'meal_prep', type: 'choice', label: 'Would you batch-cook / meal prep?', required: true, options: ['Yes, happy to', 'Sometimes', 'No, I cook fresh each time'] },
       { id: 'cooking_for', type: 'choice', label: 'Who are you cooking for?', required: true, options: ['Just me', 'Me + partner', 'My family', 'Someone else cooks for me'] },
       { id: 'budget', type: 'choice', label: 'What weekly food budget suits you?', options: ['Budget-friendly', 'Moderate', 'Not a concern'] },

@@ -18,9 +18,16 @@ export default async function ShopPricesPage() {
   if (error) throw error;
   const fresh = plusDays(maltaToday(), -PRICE_DAYS);
   const rows: ShopRow[] = await Promise.all(shops.map(async (s) => {
-    const { data, error: e } = await admin.from('shop_products').select('checked_on').eq('shop_id', s.id);
-    if (e) throw e;
-    return { ...s, priced: data.filter((p) => p.checked_on >= fresh).length, old: data.filter((p) => p.checked_on < fresh).length, checked: data.map((p) => p.checked_on).sort().at(-1) ?? null };
+    const data: { ingredient_id: string; checked_on: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data: page, error: e } = await admin.from('shop_products').select('ingredient_id, checked_on').eq('shop_id', s.id).order('ingredient_id').order('name').range(from, from + 999);
+      if (e) throw e;
+      data.push(...page);
+      if (page.length < 1000) break;
+    }
+    const now = data.filter((p) => p.checked_on >= fresh);
+    const foodsIn = (rows: typeof data) => new Set(rows.map((p) => p.ingredient_id));
+    return { ...s, priced: foodsIn(now).size, products: now.length, old: [...foodsIn(data)].filter((id) => !foodsIn(now).has(id)).length, checked: data.map((p) => p.checked_on).sort().at(-1) ?? null };
   }));
   const foods = [...INGREDIENT_BY_ID.values()].map((i) => ({ id: i.id, name: i.name === plain(i.name) ? i.name : `${plain(i.name)}: ${i.name}` })).sort((a, b) => a.name.localeCompare(b.name));
   return (

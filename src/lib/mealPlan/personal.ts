@@ -4,6 +4,7 @@
 // of this. Allergies and health answers never go in here: they stay in the
 // food rules and the coach's flags. Pure.
 import type { Answers } from '@/lib/assessment/questions';
+import { COOKING, COOKING_LINE, cookingFromAnswer } from './cooking';
 import type { MealSlot } from './targets';
 
 export type Personal = {
@@ -26,12 +27,14 @@ const CONFIDENCE = ['a beginner: very simple cooking, one or two pans, nothing t
 export function personalFrom(a: Answers, read: { dishes: string[]; wishes: string[] }): Personal {
   const training = Number(text(a, 'training_days'));
   const confidence = CONFIDENCE[Math.ceil(Number(text(a, 'cooking_confidence')) / 2) - 1];
+  const level = cookingFromAnswer(text(a, 'cooking_level'));
   const lines: [string, string | undefined][] = [
     ['Main goal', text(a, 'goal')],
     ['Training', training ? [`${training} days a week`, text(a, 'training_type'), text(a, 'training_time').toLowerCase()].filter(Boolean).join(', ') : ''],
     ['Work day', text(a, 'work_pattern')],
     ['Food style they asked for', text(a, 'diet') === 'No preference' ? '' : text(a, 'diet')],
     ['In the kitchen they are', confidence],
+    [COOKING_LINE.slice(0, -2), level ? COOKING[level].write : ''],
     ['Batch cooking', text(a, 'meal_prep')],
     ['Cooking for', text(a, 'cooking_for')],
     ['Food budget', text(a, 'budget')],

@@ -3,6 +3,7 @@
 // the link and that the plan is approved. Server-only.
 import { randomBytes } from 'node:crypto';
 import type { createAdminClient } from '@/lib/supabase/admin';
+import { isCooking, type Cooking } from '@/lib/mealPlan/cooking';
 import { hasClientPage } from '@/lib/mealPlan/brands';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
@@ -78,7 +79,7 @@ export type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string |
 /** The plan behind a link, or null when the link is wrong or off, the plan isn't one of Vitality's own, or no version of it is approved. */
 export async function openPlan(admin: Admin, token: string, now = new Date()): Promise<OpenPlan | null> {
   if (!TOKEN_RE.test(token)) return null;
-  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at, kitchen, shop_id, town, budget, budget_euro').eq('token', token).maybeSingle();
+  const { data: link, error } = await admin.from('meal_plan_links').select('id, request_id, enabled, training, first_opened_at, kitchen, shop_id, town, budget, budget_euro, cooking, brands').eq('token', token).maybeSingle();
   if (error) throw error;
   if (!link?.enabled) return null;
 
@@ -103,11 +104,11 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
   const plan = buildClientPlan({
     planId, state, saved: (saved.data ?? []) as SavedMeal[], training: link.training, today,
     // A rebuilt plan has its own targets and food rules: recipes made on the old one stop showing.
-    kitchen: link.kitchen as SavedKitchen | null, runs: runs.filter((r) => r.plan_id === planId), now: now.getTime(), area: link, bands,
+    kitchen: link.kitchen as SavedKitchen | null, runs: runs.filter((r) => r.plan_id === planId), now: now.getTime(), area: link, cooking: link.cooking, bands,
   });
   // Every run on this link counts towards the limit, also those from before a rebuild.
   plan.kitchen.left = runsLeft(runs, now.getTime());
-  plan.shops = await pricesFor(admin, [...new Set(plan.recipes.flatMap((r) => r.ingredients.map((i) => i.id)))], today);
+  plan.shops = await pricesFor(admin, [...new Set(plan.recipes.flatMap((r) => r.ingredients.map((i) => i.id)))], today, link.brands);
   plan.shopId = plan.shops.find((s) => s.id === link.shop_id)?.id ?? plan.shops[0]?.id ?? null;
   plan.bought = (bought.data ?? []).map((b) => `${b.week}|${b.ingredient_id}`);
   return { linkId: link.id, planId, firstOpenedAt: link.first_opened_at, plan };
@@ -122,14 +123,19 @@ export type PlanAction =
   | { action: 'training'; training: TrainingTime }
   /** What they always have, and what they love, as food keys */
   | { action: 'kitchen'; have: string[]; love: string[] }
+  /** Four new options for one meal, or for 'every' meal */
   | { action: 'cook_from_kitchen'; slot: string }
+  /** How much they like to cook */
+  | { action: 'cooking'; level: Cooking }
+  /** The brand of a food to buy in a shop; null goes back to the cheapest */
+  | { action: 'brand'; shop: string; ingredient: string; name: string | null }
   /** Their town, and a budget: a level, or an amount in euro a week */
   | { action: 'area'; town: string; budget: Level; euro: number | null }
   | { action: 'shop'; shop: string }
   | { action: 'bought'; week: string; ingredient: string; bought: boolean };
 
 /** Saves one thing the client did. Swaps can only use a recipe for that meal from this client's own approved plan. */
-export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<{ kitchenRun: string } | void> {
+export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<{ kitchenRuns: string[] } | void> {
   const b = (body ?? {}) as Record<string, unknown>;
   const now = new Date().toISOString();
   const { plan, linkId } = open;
@@ -155,9 +161,27 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
     return;
   }
   if (b.action === 'cook_from_kitchen') {
-    const slot = plan.slots.find((s) => s.slot === b.slot)?.slot;
-    if (!slot) throw new PlanSaveError('That meal is not in this plan.');
-    return { kitchenRun: await startKitchen(admin, open, slot) };
+    const slots = plan.slots.map((s) => s.slot).filter((s) => b.slot === 'every' || s === b.slot);
+    if (!slots.length) throw new PlanSaveError('That meal is not in this plan.');
+    return { kitchenRuns: await startKitchen(admin, open, slots) };
+  }
+  if (b.action === 'cooking') {
+    if (!isCooking(b.level)) throw new PlanSaveError('Pick one of the cooking levels.');
+    const { error } = await admin.from('meal_plan_links').update({ cooking: b.level, updated_at: now }).eq('id', linkId);
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'brand') {
+    const shop = plan.shops.find((s) => s.id === b.shop);
+    if (!shop?.prices.some((p) => p.id === b.ingredient && (b.name === null || p.name === b.name))) throw new PlanSaveError('We don’t have a price for that.');
+    const { data, error } = await admin.from('meal_plan_links').select('brands').eq('id', linkId).single();
+    if (error) throw error;
+    const brands = (data.brands ?? {}) as Record<string, Record<string, string>>;
+    const mine = { ...brands[shop.id] };
+    if (b.name === null) delete mine[b.ingredient as string]; else mine[b.ingredient as string] = b.name as string;
+    const { error: saveError } = await admin.from('meal_plan_links').update({ brands: { ...brands, [shop.id]: mine }, updated_at: now }).eq('id', linkId);
+    if (saveError) throw saveError;
+    return;
   }
   if (b.action === 'area') {
     if (typeof b.town !== 'string' || !islandOf(b.town)) throw new PlanSaveError('Pick your town from the list.');

@@ -24,10 +24,10 @@ function trainingTip(when: TrainingTime | null, meals: ClientMeal[], usual: Clie
   return 'Pick a time and we’ll tell you where your meals fit.';
 }
 
-/** The plan's own dishes, the newest ones from their kitchen, and whatever is on the plate now. */
+/** The plan's own dishes, the newest options from their kitchen, and whatever is on the plate now. */
 const onTheWheel = (plan: ClientPlan, slot: ClientMeal['slot'], choice: string) => {
   const all = plan.recipes.filter((r) => r.slot === slot);
-  const newest = all.filter((r) => r.kitchen).slice(0, 3);
+  const newest = all.filter((r) => r.kitchen?.latest);
   return all.filter((r) => !r.kitchen || newest.includes(r) || r.key === choice);
 };
 
@@ -50,6 +50,8 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
   const labelOf = (s: ClientMeal['slot']) => plan.slots.find((x) => x.slot === s)!.label;
   const next = meal.other && nextMeal(plan.days, plan.today, date, slot);
   const nextLabel = next && (next.date === date ? labelOf(next.slot) : `${next.date === plan.today ? 'Today' : next.date === plusDays(plan.today, 1) ? 'Tomorrow' : dayName(next.date)}’s ${next.slot}`);
+  const { kitchen } = plan;
+  const ready = plan.recipes.filter((r) => r.slot === slot && r.kitchen?.latest && r.kitchen.made === plan.today);
   const firstName = plan.recipes.find((r) => r.key === first.choice)?.name;
 
   return (
@@ -100,6 +102,11 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
               : <button onClick={() => act.eat(date, slot, true)}>I’ve eaten it</button>)}
           </div>
           {canEat && !meal.eaten && <button className={`${styles.link} ${styles.else}`} onClick={() => act.open({ type: 'other', day: date, slot })}>I had something else</button>}
+          {date >= plan.today && !meal.eaten && (kitchen.making.includes(slot)
+            ? <p className={styles.fresh} role="status">Writing 4 new {slot} options. It takes a minute or two.</p>
+            : ready.length > 0 && !ready.some((r) => r.key === meal.choice)
+              ? <p className={styles.fresh}><button className={styles.link} onClick={act.toKitchen}>See your {ready.length} new {slot} {ready.length === 1 ? 'option' : 'options'}</button></p>
+              : kitchen.left > 0 && <p className={styles.fresh}>Not for you? <button className={styles.link} onClick={() => act.fresh(slot)}>Make 4 new ones</button></p>)}
           </>)}
         </section>
 
