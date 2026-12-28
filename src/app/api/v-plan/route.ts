@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { answerText } from '@/lib/assessment/questions';
 import { V_PLAN_SECTIONS } from '@/lib/mealPlan/vPlanQuestions';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { recordFunnelEvent } from '@/lib/crm/ingest';
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   after(() => recordFunnelEvent(admin, {
     fullName: clean.full_name as string, email: clean.email as string, phone: clean.phone as string,
     source: 'v_plan', form: 'v_plan', submissionId,
-    summary: `Requested a Vitality meal plan${clean.goal ? ` · goal: ${clean.goal}` : ''}${heard.phrase ? ` · ${heard.phrase}` : ''}`,
+    summary: `Requested a Vitality meal plan${clean.goal ? ` · goal: ${answerText(clean.goal)}` : ''}${heard.phrase ? ` · ${heard.phrase}` : ''}`,
     contactSource: heard.source, extra: heard.extra,
   }));
   // Build their plan in the background, once per request (a retried submission

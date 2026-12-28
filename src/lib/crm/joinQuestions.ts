@@ -11,8 +11,8 @@ export const JOIN_SECTIONS: Section[] = [
       { id: 'email', type: 'email', label: 'Email', required: true, autoComplete: 'email', half: true },
       { id: 'phone', type: 'tel', label: 'Phone / WhatsApp', required: true, autoComplete: 'tel', placeholder: '+356', half: true },
       {
-        id: 'goal', type: 'choice', label: 'What would you like help with?', required: true,
-        options: ['Lose fat', 'Build muscle', 'Lose fat & build muscle', 'Eat healthier', 'More energy', 'Something else'],
+        id: 'goal', type: 'multi', label: 'What would you like help with?', hint: 'Select all that apply.', required: true,
+        options: ['Lose fat', 'Build muscle', 'Improve performance', 'Eat healthier', 'More energy', 'Something else'],
       },
       {
         id: 'interest', type: 'choice', label: "What are you interested in?", required: true,

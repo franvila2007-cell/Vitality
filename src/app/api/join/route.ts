@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { answerText } from '@/lib/assessment/questions';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { recordFunnelEvent } from '@/lib/crm/ingest';
 import { JOIN_SECTIONS, HEARD_TO_SOURCE } from '@/lib/crm/joinQuestions';
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const ok = await recordFunnelEvent(createAdminClient(), {
     fullName: clean.full_name as string, email: clean.email as string, phone: clean.phone as string,
     source, form: 'join', submissionId,
-    summary: [`Joined via the website form · ${clean.interest} · ${clean.goal}`, clean.message ? `“${clean.message}”` : ''].filter(Boolean).join('\n'),
+    summary: [`Joined via the website form · ${clean.interest} · ${answerText(clean.goal)}`, clean.message ? `“${clean.message}”` : ''].filter(Boolean).join('\n'),
     extra: { answers: clean, src: src || null },
   });
   if (!ok) return NextResponse.json({ error: "We couldn't send your details. Please try again in a moment." }, { status: 500 });

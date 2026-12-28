@@ -1,11 +1,11 @@
 import type { P2027CheckinRow, P2027MemberRow } from '@/lib/supabase/database.types';
 import {
-  addDaysStr, callDay, GUARANTEE_CLAIM_DAYS, GUARANTEE_MIN_CALLS, GUARANTEE_MIN_FOOD_DAYS, maltaToday, P2027_END, P2027_WEEKS,
+  addDaysStr, callDay, CREDIT_CALLS_NEEDED, CREDIT_CLAIM_DAYS, CREDIT_MIN_FOOD_DAYS, maltaToday, P2027_END, P2027_WEEKS,
   phaseFor, rawWeekFor, weekEnd, type Phase,
 } from './config';
 
 // Coach-side maths for Project 2027: which week it is, who owes a check-in,
-// the flags on the member list and the guarantee tracker. Pure functions of
+// the flags on the member list and the EUR400 credit tracker. Pure functions of
 // "today" plus the rows, so they can be tested with any date.
 
 export type Timing = {
@@ -78,20 +78,23 @@ export function callsHeld(today: string): number {
 
 export type Check = { label: string; state: 'ok' | 'bad' | 'pending'; detail: string };
 
-/** Guarantee tracker: the measurable conditions (the coach judges the goal itself). */
-export function guaranteeFor(s: MemberSummary, t: Timing): { checks: Check[]; onTrack: boolean; claimBy: string } {
+/** EUR400 credit tracker: the measurable conditions. The coach judges the goal and the training, as the agreed sessions aren't stored. */
+export function creditFor(s: MemberSummary, t: Timing): { checks: Check[]; onTrack: boolean; claimBy: string } {
   const weeks = byWeek(s.checkins);
   const due = t.dueWeek;
   const done = [...weeks.keys()].filter((w) => w <= due).length;
-  const foodOk = [...weeks.entries()].filter(([w, c]) => w <= due && c.days_food_logged >= GUARANTEE_MIN_FOOD_DAYS).length;
+  const foodOk = [...weeks.entries()].filter(([w, c]) => w <= due && c.days_food_logged >= CREDIT_MIN_FOOD_DAYS).length;
   const held = callsHeld(t.today);
   const attended = s.member.calls_attended;
-  const callsPct = held ? attended / held : null;
+  const missed = Math.max(0, held - attended);
+  const canMiss = P2027_WEEKS - CREDIT_CALLS_NEEDED;
+  const sessions = [...weeks.entries()].filter(([w]) => w <= due).reduce((n, [, c]) => n + Number(c.sessions_completed), 0);
   const state = (ok: boolean, started: boolean): Check['state'] => (!started ? 'pending' : ok ? 'ok' : 'bad');
   const checks: Check[] = [
     { label: 'Every weekly check-in submitted', state: state(done === due, due > 0), detail: due ? `${done} of ${due} weeks` : 'Starts at the end of week 1' },
-    { label: `Food logged ${GUARANTEE_MIN_FOOD_DAYS}+ days a week`, state: state(foodOk === due, due > 0), detail: due ? `${foodOk} of ${due} weeks` : 'Starts at the end of week 1' },
-    { label: '80% of group calls attended', state: state((callsPct ?? 1) >= GUARANTEE_MIN_CALLS, held > 0), detail: held ? `${attended} of ${held} calls (${Math.round((callsPct ?? 0) * 100)}%)` : 'First call is the first Thursday' },
+    { label: `Food logged ${CREDIT_MIN_FOOD_DAYS}+ days a week`, state: state(foodOk === due, due > 0), detail: due ? `${foodOk} of ${due} weeks` : 'Starts at the end of week 1' },
+    { label: `${CREDIT_CALLS_NEEDED} of ${P2027_WEEKS} group calls attended`, state: state(missed <= canMiss, held > 0), detail: held ? `${attended} of ${held} so far, ${missed} missed (${canMiss} allowed)` : 'First call is the first Thursday' },
+    { label: '90% of agreed training done', state: 'pending', detail: due ? `${sessions} sessions logged, you decide` : 'Starts at the end of week 1' },
   ];
-  return { checks, onTrack: checks.every((c) => c.state !== 'bad'), claimBy: addDaysStr(P2027_END, GUARANTEE_CLAIM_DAYS) };
+  return { checks, onTrack: checks.every((c) => c.state !== 'bad'), claimBy: addDaysStr(P2027_END, CREDIT_CLAIM_DAYS) };
 }

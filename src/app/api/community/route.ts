@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { answerText } from '@/lib/assessment/questions';
 import { parseFormSubmission } from '@/lib/assessment/submit';
 import { COMMUNITY_SECTION, scoresFrom } from '@/lib/community/questions';
 
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
       last_name: (clean.last_name as string).trim(),
       email: (clean.email as string).trim().toLowerCase(),
       scores: scoresFrom(clean),
-      answers: { goal: clean.goal as string, struggle: clean.struggle as string, message: (clean.message as string) ?? '' },
+      answers: { goal: answerText(clean.goal), struggle: clean.struggle as string, message: (clean.message as string) ?? '' },
     },
     { onConflict: 'submission_id', ignoreDuplicates: true },
   );

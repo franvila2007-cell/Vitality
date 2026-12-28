@@ -23,7 +23,7 @@ export const AREAS = [
 ] as const;
 export type AreaId = (typeof AREAS)[number]['id'];
 
-export const GOALS = ['Lose fat', 'Build muscle', 'Lose fat & build muscle', 'Eat healthier', 'More energy', 'Feel better day to day'];
+export const GOALS = ['Lose fat', 'Build muscle', 'Improve performance', 'Eat healthier', 'More energy', 'Feel better day to day'];
 export const STRUGGLES = [
   'Knowing what to eat', 'Staying consistent', 'Motivation', 'Not enough time', 'Cravings and snacking', 'Not seeing results', 'Not sure where to start',
 ];
@@ -36,7 +36,7 @@ export const COMMUNITY_SECTION: Section = {
     { id: 'last_name', type: 'text', label: 'Surname', required: true, autoComplete: 'family-name', half: true },
     { id: 'email', type: 'email', label: 'Email', required: true, autoComplete: 'email' },
     ...AREAS.map((a) => ({ id: a.id, type: 'scale' as const, label: a.question, required: true, scaleLabels: [a.low, a.high] as [string, string] })),
-    { id: 'goal', type: 'choice', label: 'What is your main goal right now?', required: true, options: GOALS },
+    { id: 'goal', type: 'multi', label: 'What are your main goals right now?', hint: 'Select all that apply.', required: true, options: GOALS },
     { id: 'struggle', type: 'choice', label: 'What do you struggle with most?', required: true, options: STRUGGLES },
     { id: 'message', type: 'textarea', label: 'What would help you most right now?', placeholder: 'Optional. A question, or a topic you would like us to cover.' },
   ],

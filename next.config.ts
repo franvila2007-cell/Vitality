@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     // A photo's address never changes, so keep each resized copy for a month (every new copy counts towards Vercel's limit).
     minimumCacheTTL: 60 * 60 * 24 * 31,
   },
+  // The programme was renamed from Project 2027: new addresses, same pages, old links still work.
+  async rewrites() {
+    return [{ source: '/reinvention/:path*', destination: '/project-2027/:path*' }];
+  },
   async headers() {
     return [{ source: '/plan/:token*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }, { key: 'Referrer-Policy', value: 'no-referrer' }] }];
   },

@@ -70,7 +70,7 @@ export default function CheckinForm() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setMessage(data.error || 'Something went wrong. Please try again.'); return; }
-      if (!data.found) { setMessage("We couldn't find that email. Use the one you signed up to Project 2027 with."); return; }
+      if (!data.found) { setMessage("We couldn't find that email. Use the one you signed up to the programme with."); return; }
       write(EMAIL_KEY, e);
       const draft = read<Draft>(DRAFT_KEY);
       if (draft && draft.email === e && draft.week === week && draft.submissionId) {
@@ -152,7 +152,7 @@ export default function CheckinForm() {
           <h1 className="text-[40px] font-semibold leading-[1.05] tracking-tight sm:text-5xl">
             Weekly <span className="assess-gradient bg-clip-text text-transparent">check-in.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-neutral-600">Under 2 minutes. Start with the email you joined Project 2027 with.</p>
+          <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-neutral-600">Under 2 minutes. Start with the email you joined the programme with.</p>
 
           <label htmlFor="ci-email" className="mt-8 block text-[15px] font-medium text-neutral-900">Email</label>
           <input
