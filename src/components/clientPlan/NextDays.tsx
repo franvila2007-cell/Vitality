@@ -1,3 +1,4 @@
+import { orderOf } from '@/lib/clientPlan/log';
 import { dayTotals, type ClientPlan } from '@/lib/clientPlan/plan';
 import { dayName, plusDays, shortDate } from '@/lib/clientPlan/week';
 import { num, Photo } from './parts';
@@ -21,7 +22,7 @@ export default function NextDays({ plan, act }: { plan: ClientPlan; act: PlanAct
               return (
                 <button key={m.slot} onClick={() => { act.show(d.date, m.slot); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
                   <span className={styles.mini}><i><Photo recipe={r} sizes="96px" /></i></span>
-                  <span><small>{plan.slots.find((s) => s.slot === m.slot)!.label}</small><strong>{r?.name ?? 'Eating out'}</strong></span>
+                  <span><small>{plan.slots.find((s) => s.slot === m.slot)!.label}</small><strong>{r?.name ?? (orderOf(plan, m.order)?.name || 'Eating out')}</strong></span>
                 </button>
               );
             })}

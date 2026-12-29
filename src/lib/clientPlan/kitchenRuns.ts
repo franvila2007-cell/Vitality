@@ -75,7 +75,7 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
       admin.from('meal_plans').select('state').eq('id', run.plan_id).single(),
       kitchenRuns(admin, run.link_id),
       foodBands(admin),
-      admin.from('meal_plan_progress').select('hunger').eq('link_id', run.link_id).gte('day', plusDays(maltaToday(), -10)).order('day', { ascending: false }).limit(1),
+      admin.from('meal_plan_progress').select('hunger').eq('link_id', run.link_id).gte('day', plusDays(maltaToday(), -10)).not('hunger', 'is', null).order('day', { ascending: false }).limit(1),
     ]);
     if (link.error) throw link.error;
     if (plan.error) throw plan.error;

@@ -33,7 +33,7 @@ function planState(meals: 2 | 3, seed: number) {
   return { intake, targets, recipes, photos: Object.fromEntries(recipes.map((r) => [r.name, { url: `https://x.test/${r.name}.jpg` }])) };
 }
 const db: FakeDb = {
-  meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], shops: [], shop_products: [], shop_branches: [], food_costs: [],
+  meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [], shops: [], shop_products: [], shop_branches: [], food_costs: [],
   meal_plan_requests: [{ id: 'reqA', source: 'vitality' }, { id: 'reqB', source: 'vitality' }, { id: 'reqC', source: 'vitality' }, { id: 'reqD', source: 'unknown_gym' }, { id: 'reqE', source: 'ironbodyfit' }],
   meal_plans: [
     { id: 'planA', request_id: 'reqA', version: 1, status: 'ready', approved_at: '2026-01-01', state: planState(3, 1) },
@@ -72,7 +72,7 @@ async function main() {
   check('3-meal tiers', !three.length, three);
   check('2-meal tiers', !two.length, two);
   check('a day counts from Charged up', chargedDays(['ppp', 'opo', 'pp.', 'p..', '...', 'sss', 'ooo'].map((x) => ({ date: '', meals: ms(x) as never }))) === 4);
-  check('rough guess: x1, x1.5, x2, 0, nearest 50', (['same', 'bigger', 'much_bigger', 'skipped'] as OtherSize[]).map((s) => roughKcal(663, s)).join() === '650,1000,1350,0');
+  check('rough guess: x1, x1.5, x2, 0, nearest 50', (['same', 'bigger', 'much_bigger', 'skipped'] as const).map((s) => roughKcal(663, s)).join() === '650,1000,1350,0');
   const nd = ['2026-12-22', '2026-12-23'].map((date) => ({ date, meals: ['breakfast', 'lunch', 'dinner'].map((slot) => ({ slot, choice: 'x', eaten: false, other: null })) as never }));
   check('next meal: later today, then tomorrow, and from today when logging yesterday', [['2026-12-22', '2026-12-22', 'lunch'], ['2026-12-22', '2026-12-22', 'dinner'], ['2026-12-23', '2026-12-22', 'breakfast']].map(([t, d, s]) => { const n = nextMeal(nd, t, d, s as MealSlot)!; return `${n.date.slice(8)}${n.slot}`; }).join() === '22dinner,23breakfast,23breakfast');
 

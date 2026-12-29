@@ -6,14 +6,17 @@ import type { Tier } from '@/lib/ranking';
 import type { ClientDay, ClientMeal } from './plan';
 
 export const OTHER_SIZES = ['same', 'bigger', 'much_bigger', 'skipped'] as const;
-export type OtherSize = (typeof OTHER_SIZES)[number];
-export const OTHER_LABEL: Record<OtherSize, string> = { same: 'About the same', bigger: 'Bigger', much_bigger: 'A lot bigger', skipped: 'Skipped it' };
+/** How a meal that wasn't the planned one was logged: by size, or 'tracked' when they told us what it was. */
+export type OtherSize = (typeof OTHER_SIZES)[number] | 'tracked';
+export type Sized = (typeof OTHER_SIZES)[number];
+export const OTHER_LABEL: Record<OtherSize, string> = { same: 'About the same', bigger: 'Bigger', much_bigger: 'A lot bigger', skipped: 'Skipped it', tracked: 'Tracked' };
 export const NOTE_MAX = 140;
-const TIMES: Record<OtherSize, number> = { same: 1, bigger: 1.5, much_bigger: 2, skipped: 0 };
+const TIMES: Record<Sized, number> = { same: 1, bigger: 1.5, much_bigger: 2, skipped: 0 };
 
-export const isOtherSize = (x: unknown): x is OtherSize => (OTHER_SIZES as readonly unknown[]).includes(x);
+export const isSized = (x: unknown): x is Sized => (OTHER_SIZES as readonly unknown[]).includes(x);
+export const isOtherSize = (x: unknown): x is OtherSize => x === 'tracked' || isSized(x);
 /** A rough guess from the planned meal's calories, to the nearest 50. Never protein, carbs or fat. */
-export const roughKcal = (planned: number, size: OtherSize) => Math.round((planned * TIMES[size]) / 50) * 50;
+export const roughKcal = (planned: number, size: Sized) => Math.round((planned * TIMES[size]) / 50) * 50;
 
 /** Never Flat: a day with nothing logged simply has no tier yet. */
 export type ChargeTier = Exclude<Tier, 'flat'>;
@@ -34,10 +37,10 @@ export function chargeOf(meals: Logged[]): ChargeTier | null {
 
 const ORDER: (ChargeTier | null)[] = [null, 'spark', 'charged', 'vital'];
 export const isHigher = (a: ChargeTier | null, b: ChargeTier | null) => ORDER.indexOf(a) > ORDER.indexOf(b);
-export const chargedDays = (days: ClientDay[]) => days.filter((d) => isHigher(chargeOf(d.meals), 'spark')).length;
+export const chargedDays = (days: Pick<ClientDay, 'meals'>[]) => days.filter((d) => isHigher(chargeOf(d.meals), 'spark')).length;
 
 /** The next meal still to come after this one, today or later, whatever day this one was. */
-export function nextMeal(days: ClientDay[], today: string, date: string, slot: ClientMeal['slot']): { date: string; slot: ClientMeal['slot'] } | null {
+export function nextMeal(days: Pick<ClientDay, 'date' | 'meals'>[], today: string, date: string, slot: ClientMeal['slot']): { date: string; slot: ClientMeal['slot'] } | null {
   for (const d of days) {
     if (d.date < today || d.date < date) continue;
     const from = d.date === date ? d.meals.findIndex((m) => m.slot === slot) + 1 : 0;

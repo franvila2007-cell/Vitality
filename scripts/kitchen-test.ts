@@ -94,7 +94,7 @@ async function main() {
 
   // ── the client's page ───────────────────────────────────────────────────
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [],
     shops: [{ id: 'a', name: 'Test A', live: true }, { id: 'b', name: 'Test B', live: false }], shop_products: [], shop_branches: [], food_costs: [],
     meal_plan_requests: [{ id: 'r1', source: 'vitality' }, { id: 'r2', source: 'vitality' }],
     meal_plans: [{ id: 'p1', request_id: 'r1', version: 1, status: 'ready', approved_at: 'x', state: plan(r0) }, { id: 'p2', request_id: 'r2', version: 1, status: 'ready', approved_at: 'x', state: plan(rules()) }],

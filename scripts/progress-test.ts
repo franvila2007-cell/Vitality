@@ -69,7 +69,7 @@ async function main() {
   // ── the page ────────────────────────────────────────────────────────────
   const young = body({ age: 16 });
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], shops: [], shop_products: [], shop_branches: [], food_costs: [],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [], shops: [], shop_products: [], shop_branches: [], food_costs: [],
     meal_plan_requests: [{ id: 'r1', source: 'vitality', answers: {} }, { id: 'r2', source: 'vitality', answers: {} }, { id: 'g1', source: 'iron-bodyfit', answers: {} }],
     meal_plans: [{ id: 'p1', request_id: 'r1', version: 1, status: 'ready', approved_at: 'x', state: planState(body()) }, { id: 'p2', request_id: 'r2', version: 1, status: 'ready', approved_at: 'x', state: planState(young) }, { id: 'gp', request_id: 'g1', version: 1, status: 'ready', approved_at: 'x', state: planState(body()) }],
   };
@@ -98,12 +98,12 @@ async function main() {
 
   // ── photos of similar dishes ────────────────────────────────────────────
   const link = db.meal_plan_links.find((l) => l.request_id === 'r1')!.id;
-  const kitchenDish = dish(meal, 'Kitchen turkey', 'turkey_mince', 'sweet_potato', { minutes: 50 });
+  const kitchenDish = dish(meal, 'Kitchen turkey', 'turkey_mince', 'potatoes', { minutes: 50, fit: fitPortions([{ ingredientId: 'turkey_mince', grams: 250, role: 'protein' }, { ingredientId: 'potatoes', grams: 300, role: 'carb' }, { ingredientId: 'butter', grams: 24, role: 'fixed' }, { ingredientId: 'spinach', grams: 100, role: 'fixed' }], meal) });
   db.meal_plan_kitchen_runs.push({ id: 'k1', link_id: link, plan_id: 'p1', slot: meal.slot, status: 'done', recipes: [kitchenDish, dish(meal, 'Kitchen turkey two', 'turkey_mince', 'couscous'), dish(meal, 'Kitchen lamb', 'lamb_leg')], photos: { 'Kitchen turkey': null, 'Kitchen turkey two': null, 'Kitchen lamb': null }, usage: [], asked: {}, kitchen: { have: [] }, created_at: new Date().toISOString() });
   p = (await open()).plan;
   const k = p.recipes.filter((r) => r.kitchen);
   const urls = k.filter((r) => r.photo).map((r) => r.photo);
-  check('no photo of its own: a similar one from their plan, labelled, never twice in a meal', k.length === 3 && k[0].similar && k[0].photo!.includes('turkey_mince') && new Set(urls).size === urls.length && k.every((r) => r.similar === !!r.photo) && !k[2].photo, k.map((r) => [r.name, r.photo, r.similar]));
+  check('no photo of its own: the same two foods from their plan, labelled, never twice in a meal', k.length === 3 && k[0].similar && k[0].photo!.includes('turkey_mince') && new Set(urls).size === urls.length && k.every((r) => r.similar === !!r.photo) && !k[2].photo, k.map((r) => [r.name, r.photo, r.similar]));
   check('the plan’s own photos are never called similar', p.recipes.filter((r) => !r.kitchen).every((r) => !r.similar));
 
   // ── hunger reaches the writer ───────────────────────────────────────────

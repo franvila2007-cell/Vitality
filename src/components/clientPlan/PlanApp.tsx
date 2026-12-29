@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { budgetSwaps, levelOfEuro, type Level } from '@/lib/clientPlan/budget';
-import { answered, chargeOf, isHigher, roughKcal, type ChargeTier, type OtherSize } from '@/lib/clientPlan/charge';
+import { answered, chargeOf, isHigher, isSized, roughKcal, type ChargeTier, type Sized } from '@/lib/clientPlan/charge';
 import type { Cooking, CookTime } from '@/lib/mealPlan/cooking';
-import { canMake, plannedKcal, type ClientMeal, type ClientPlan, type TrainingTime } from '@/lib/clientPlan/plan';
+import { EXTRA, hadOf, plannedMeal, usuals, type Had, type HadItem } from '@/lib/clientPlan/log';
+import { canMake, EATING_OUT, plannedKcal, type ClientMeal, type ClientPlan, type TrainingTime } from '@/lib/clientPlan/plan';
 import type { CheckIn } from '@/lib/clientPlan/progress';
+import type { ReadMeal } from '@/lib/clientPlan/readMeal';
 import { euro, plateCost, shoppingList } from '@/lib/clientPlan/shopping';
+import { liftText, newBests, type Kind, type Session } from '@/lib/clientPlan/training';
 import { maltaToday, plusDays } from '@/lib/clientPlan/week';
 import type { Point } from '@/lib/shops/near';
 import AreaForm from './AreaForm';
@@ -14,10 +17,11 @@ import BrandsSheet from './BrandsSheet';
 import { Cheer } from './Charge';
 import CookMode, { clock } from './CookMode';
 import DayView, { DayStrip } from './DayView';
+import EatOutSheet from './EatOutSheet';
 import InstallHint from './InstallHint';
 import Kitchen from './Kitchen';
+import { TrainSheet, WeighSheet } from './LogSheets';
 import NextDays from './NextDays';
-import OtherSheet from './OtherSheet';
 import { CloseButton, Logo, Sheet, TabBar, type Tab } from './parts';
 import PlanClosed from './PlanClosed';
 import Progress from './Progress';
@@ -25,6 +29,7 @@ import RecipeSheet from './RecipeSheet';
 import Shopping from './Shopping';
 import SwapsSheet from './SwapsSheet';
 import TimeSheet from './TimeSheet';
+import TrackSheet from './TrackSheet';
 import Welcome from './Welcome';
 import styles from './plan.module.css';
 
@@ -32,7 +37,7 @@ import styles from './plan.module.css';
 // background, one at a time and in order; if one can't be saved it's undone.
 
 type Slot = ClientMeal['slot'];
-type Layer = { type: 'area' } | { type: 'time'; slot: Slot } | { type: 'brands'; week: string; ingredient: string } | { type: 'swaps'; week: string } | { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'cook'; day: string; slot: Slot; step: number };
+type Layer = { type: 'area' } | { type: 'time'; slot: Slot } | { type: 'brands'; week: string; ingredient: string } | { type: 'swaps'; week: string } | { type: 'view'; recipeKey: string } | { type: 'recipe'; day: string; slot: Slot } | { type: 'other'; day: string; slot: Slot } | { type: 'order'; day: string; slot: Slot } | { type: 'extra'; day: string } | { type: 'train'; day: string } | { type: 'weigh' } | { type: 'cook'; day: string; slot: Slot; step: number };
 type Timer = { id: string; day: string; slot: Slot; recipeKey: string; step: number; endsAt: number };
 export type PlanActions = {
   open: (layer: Layer) => void;
@@ -41,7 +46,18 @@ export type PlanActions = {
   swap: (day: string, slot: Slot, choice: string) => void;
   eat: (day: string, slot: Slot, eaten: boolean) => void;
   /** Had something else, or skipped it; null undoes it */
-  other: (day: string, slot: Slot, size: OtherSize | null, note?: string) => void;
+  other: (day: string, slot: Slot, size: Sized | null) => void;
+  /** What they really had; for a meal out that's the planned meal */
+  had: (day: string, slot: Slot, items: HadItem[]) => void;
+  /** The day's snacks and drinks, the whole list */
+  extra: (day: string, items: HadItem[]) => void;
+  /** What they'll order, eating out */
+  order: (day: string, slot: Slot, order: string) => void;
+  /** Works out typed food; null when it couldn't be reached */
+  read: (text: string) => Promise<ReadMeal | null>;
+  trained: (s: Session) => void;
+  untrained: (day: string, kind: Kind) => void;
+  weigh: (kg: number) => void;
   train: (when: TrainingTime) => void;
   /** Foods always at home and loved, as food keys */
   kitchen: (have: string[], love: string[]) => void;
@@ -49,8 +65,6 @@ export type PlanActions = {
   make: (slot: Slot | 'every') => void;
   /** Asks how long they have, then writes four new options. My kitchen first when we don't know what's at home, not My kitchen first when we don't know what's at home */
   fresh: (slot: Slot) => void;
-  /** To My kitchen, at the meal on the table */
-  toKitchen: () => void;
   cooking: (level: Cooking) => void;
   time: (time: CookTime) => void;
   checkin: (c: Omit<CheckIn, 'day'>) => void;
@@ -180,15 +194,17 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
   const change = (day: string, slot: Slot, f: (m: ClientMeal) => ClientMeal) =>
     setPlan((p) => ({ ...p, days: p.days.map((d) => (d.date !== day ? d : { ...d, meals: d.meals.map((m) => (m.slot === slot ? f(m) : m)) })) }));
 
+  const mealAt = (day: string, slot: Slot) => plan.days.find((d) => d.date === day)!.meals.find((m) => m.slot === slot)!;
+
   /** What happened with a meal: shown at once, cheered if it lifts the day to a new tier, put back if it can't be saved. */
-  const log = (day: string, slot: Slot, now: Pick<ClientMeal, 'eaten' | 'other'>, body: object) => {
+  const log = (day: string, slot: Slot, now: Pick<ClientMeal, 'eaten' | 'other' | 'had'>, body: object) => {
     const { meals } = plan.days.find((d) => d.date === day)!;
-    const { eaten, other } = meals.find((m) => m.slot === slot)!;
+    const { eaten, other, had } = meals.find((m) => m.slot === slot)!;
     const tier = chargeOf(meals.map((m) => (m.slot === slot ? { ...m, ...now } : m)));
     change(day, slot, (m) => ({ ...m, ...now }));
     setCheer(tier && isHigher(tier, chargeOf(meals)) ? { tier } : null);
     send({ ...body, day, slot }, () => {
-      change(day, slot, (m) => (m.eaten === now.eaten && m.other === now.other ? { ...m, eaten, other } : m));
+      change(day, slot, (m) => (m.eaten === now.eaten && m.other === now.other ? { ...m, eaten, other, had } : m));
       setCheer(null);
     });
   };
@@ -202,24 +218,59 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
     // Every plate it stops on shows at once; plates only passed over on the way are never sent.
     swap: (day, slot, choice) => {
       const key = `${day}|${slot}`;
-      const from = plan.days.find((d) => d.date === day)!.meals.find((m) => m.slot === slot)!.choice;
+      const { choice: from, order } = mealAt(day, slot);
       if (!saved.current.has(key)) saved.current.set(key, from);
       wanted.current.set(key, choice);
-      change(day, slot, (m) => ({ ...m, choice }));
+      change(day, slot, (m) => ({ ...m, choice, order: null }));
       send({ action: 'swap', day, slot, choice }, () => {
         const back = saved.current.get(key) ?? from;
-        change(day, slot, (m) => (m.choice === choice ? { ...m, choice: back } : m));
+        change(day, slot, (m) => (m.choice === choice ? { ...m, choice: back, order: back === from ? order : null } : m));
       }, { skip: () => wanted.current.get(key) !== choice, ok: () => saved.current.set(key, choice) });
     },
     eat: (day, slot, eaten) => {
       // Let the ring charge, then bring the next meal to the table.
       const next = eaten && plan.days.find((d) => d.date === day)!.meals.find((m) => !answered(m) && m.slot !== slot);
       if (next) setTimeout(() => setView((v) => (v.date === day && v.slot === slot ? { date: day, slot: next.slot } : v)), 1100);
-      log(day, slot, { eaten, other: null }, { action: 'eat', eaten });
+      log(day, slot, { eaten, other: null, had: eaten ? plannedMeal(plan, mealAt(day, slot)) : null }, { action: 'eat', eaten });
     },
-    other: (day, slot, size, note = '') => {
-      const meal = plan.days.find((d) => d.date === day)!.meals.find((m) => m.slot === slot)!;
-      log(day, slot, { eaten: false, other: size && { size, note: note || null, kcal: roughKcal(plannedKcal(plan, meal), size) } }, { action: 'other', size, note });
+    other: (day, slot, size) => log(day, slot, { eaten: false, had: null, other: size && { size, note: null, kcal: roughKcal(plannedKcal(plan, mealAt(day, slot)), size) } }, { action: 'other', size, note: '' }),
+    had: (day, slot, items) => {
+      const had = hadOf(items);
+      const asPlanned = mealAt(day, slot).choice === EATING_OUT;
+      log(day, slot, { eaten: asPlanned, had, other: asPlanned ? null : { size: 'tracked', note: null, kcal: had.kcal } }, { action: 'had', items });
+    },
+    extra: (day, items) => {
+      const before = plan.days.find((d) => d.date === day)!.extra;
+      const set = (extra: Had | null) => setPlan((p) => ({ ...p, days: p.days.map((d) => (d.date === day ? { ...d, extra } : d)) }));
+      set(items.length ? hadOf(items) : null);
+      send({ action: 'had', day, slot: EXTRA, items }, () => set(before));
+    },
+    order: (day, slot, order) => {
+      const { choice, order: before } = mealAt(day, slot);
+      change(day, slot, (m) => ({ ...m, choice: EATING_OUT, order }));
+      send({ action: 'order', day, slot, order }, () => change(day, slot, (m) => (m.order === order ? { ...m, choice, order: before } : m)));
+    },
+    read: async (text) => {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'read_meal', text }), signal: AbortSignal.timeout(20_000) }).catch(() => null);
+      return res?.ok ? ((await res.json().catch(() => null)) as ReadMeal | null) : null;
+    },
+    trained: (s) => {
+      const before = plan.sessions;
+      const best = newBests(before, s);
+      setPlan((p) => ({ ...p, sessions: [...p.sessions.filter((x) => x.day !== s.day || x.kind !== s.kind), s].sort((a, b) => a.day.localeCompare(b.day)) }));
+      send({ action: 'trained', ...s }, () => setPlan((p) => ({ ...p, sessions: before })), { skip: () => false, ok: () => setToast({ text: best.length ? `New best: ${best[0].name}, ${liftText(best[0])}` : 'Training saved. Well done.' }) }, true);
+    },
+    untrained: (day, kind) => {
+      const before = plan.sessions;
+      setPlan((p) => ({ ...p, sessions: p.sessions.filter((x) => x.day !== day || x.kind !== kind) }));
+      send({ action: 'untrained', day, kind }, () => setPlan((p) => ({ ...p, sessions: before })));
+    },
+    weigh: (kg) => {
+      const { checkins } = plan.progress;
+      const now = checkins.find((c) => c.day === plan.today) ?? { day: plan.today, hunger: null, energy: null };
+      const set = (list: CheckIn[]) => setPlan((p) => ({ ...p, progress: { ...p.progress, checkins: list } }));
+      set([...checkins.filter((c) => c.day !== plan.today), { ...now, kg }]);
+      send({ action: 'weigh', kg }, () => set(checkins), { skip: () => false, ok: () => setToast({ text: 'Weight saved' }) }, true);
     },
     train: (training) => {
       const before = plan.training;
@@ -247,7 +298,6 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
       pickTab('kitchen');
       setToast({ text: 'Tell us what’s at home first' });
     },
-    toKitchen: () => pickTab('kitchen'),
     cooking: (cooking) => {
       const before = plan.kitchen.cooking;
       setPlan((p) => ({ ...p, kitchen: { ...p.kitchen, cooking } }));
@@ -417,16 +467,26 @@ export default function PlanApp({ token, initial, welcome, className = '' }: { t
               use={{ label: free ? `Have it for ${slot} today` : `Have it for ${slot} tomorrow`, onUse: () => { act.swap(day, slot, recipe.key); setView({ date: day, slot }); pickTab('today'); close(layers.length); } }} />
           );
         }
+        if (l.type === 'weigh') return <WeighSheet key={i} plan={plan} onClose={() => close()} onSave={(kg) => { close(); act.weigh(kg); }} />;
+        if (l.type === 'train') return <TrainSheet key={i} plan={plan} day={l.day} onClose={() => close()} onSave={(s) => { close(); act.trained(s); }} onDelete={(k) => { close(); act.untrained(l.day, k); }} />;
+        if (l.type === 'extra') {
+          return (
+            <TrackSheet key={i} eyebrow="Snacks and drinks" title={<>Add it, <em>enjoy it.</em></>} start={plan.days.find((d) => d.date === l.day)?.extra?.items ?? []} usuals={usuals(plan)} read={act.read} onClose={() => close()}
+              onSave={(items) => { close(); act.extra(l.day, items); }} />
+          );
+        }
         const meal = plan.days.find((d) => d.date === l.day)?.meals.find((m) => m.slot === l.slot);
         const recipe = plan.recipes.find((r) => r.key === meal?.choice);
         const label = plan.slots.find((s) => s.slot === l.slot)?.label ?? '';
         if (!meal) return null;
         if (l.type === 'other') {
           return (
-            <OtherSheet key={i} label={label} current={meal.other} onClose={() => close()}
-              onSave={(size, note) => { close(); act.other(l.day, l.slot, size, note); }} />
+            <TrackSheet key={i} eyebrow={label} title={meal.choice === EATING_OUT ? <>What did you <em>have?</em></> : <>Had something else? <em>No problem.</em></>} start={meal.had?.items ?? []} usuals={usuals(plan)} read={act.read} onClose={() => close()}
+              sizes={meal.choice === EATING_OUT ? undefined : { current: isSized(meal.other?.size) ? meal.other.size : null, onPick: (size) => { close(); act.other(l.day, l.slot, size); } }}
+              onSave={(items) => { close(); act.had(l.day, l.slot, items); }} />
           );
         }
+        if (l.type === 'order') return <EatOutSheet key={i} plan={plan} slot={l.slot} order={meal.order} onClose={() => close()} onPick={(o) => { close(); act.order(l.day, l.slot, o); }} />;
         if (!recipe) return null;
         if (l.type === 'recipe') {
           return (

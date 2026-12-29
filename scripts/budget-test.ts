@@ -83,7 +83,7 @@ async function main() {
   const intake = { firstName: 'Alex', fullName: 'Alex Secretsurname', targets: {}, rules: rules(), cookingTime: '30 min', mealStyle: '', flags: [], personal: { brief: ['Food budget: Budget-friendly', 'secret-brief'], dishes: [], usualTraining: null } };
   const state = { intake, targets, recipes: targets.meals.flatMap((m) => ['chicken_breast', 'salmon', 'eggs', 'sirloin_steak'].map((p) => dish(`${m.label} ${p}`, p, [], m))), photos: {} };
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], shop_products: [], food_costs: [{ ingredient_id: 'eggs', band: 'high' }],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [], shop_products: [], food_costs: [{ ingredient_id: 'eggs', band: 'high' }],
     shops: [{ id: 'a', name: 'Example A', live: false, kind: 'supermarket', status: 'asked', contact_note: 'secret-contact' }],
     shop_branches: [{ id: 'b1', shop_id: 'a', name: 'One', address: null, town: 'Mosta', lat: 35.9, lng: 14.4, hours: null, confirmed: true, from_osm: true, hidden: false, note: 'secret-shop-note' }, { id: 'b2', shop_id: 'a', name: 'Two', address: null, town: 'Mosta', lat: null, lng: null, hours: null, confirmed: true, from_osm: false, hidden: true, note: null }],
     meal_plan_requests: [{ id: 'r1', source: 'vitality' }, { id: 'r2', source: 'vitality' }],

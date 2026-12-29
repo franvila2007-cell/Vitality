@@ -10,9 +10,9 @@ const mod = (n: number, m: number) => ((n % m) + m) % m;
 // sits below the screen; spinning it changes the meal. The wheel never ends:
 // plates are placed by a running position, and the option is that position
 // around the list. Only the five nearest plates are drawn.
-export default function Plates({ options, choice, meals, slot, locked, other, cheer, onChoose, onOpen }: {
+export default function Plates({ options, choice, meals, slot, today, locked, other, cheer, onChoose, onOpen }: {
   /** Recipes for this meal; eating out is always the last plate */
-  options: ClientRecipe[]; choice: string; meals: ClientMeal[]; slot: string;
+  options: ClientRecipe[]; choice: string; meals: ClientMeal[]; slot: string; today: string;
   /** Eaten already, or a day gone by: the plate stays put */
   locked: boolean;
   /** They had something else: the planned plate steps back */
@@ -24,6 +24,8 @@ export default function Plates({ options, choice, meals, slot, locked, other, ch
   const plates: (ClientRecipe | null)[] = [...options, null];
   const keyAt = (at: number) => plates[mod(at, plates.length)]?.key ?? EATING_OUT;
   const [pos, setPos] = useState(() => Math.max(0, plates.findIndex((p) => (p?.key ?? EATING_OUT) === choice)));
+  // While it turns by more than a plate, every plate on the way is drawn, so none pops in.
+  const [from, setFrom] = useState(pos);
   const [drag, setDrag] = useState<number | null>(null);
   const start = useRef<{ x: number; at: number; width: number } | null>(null);
   const moved = useRef(false);
@@ -32,11 +34,13 @@ export default function Plates({ options, choice, meals, slot, locked, other, ch
   if (keyAt(pos) !== choice) {
     const to = plates.findIndex((p) => (p?.key ?? EATING_OUT) === choice);
     const steps = mod(to - pos, plates.length);
+    if (to >= 0 && from !== pos) setFrom(pos);
     if (to >= 0) setPos(pos + (steps > plates.length / 2 ? steps - plates.length : steps));
   }
 
   const spin = (by: number) => {
     if (locked || !by) return;
+    setFrom(pos);
     setPos(pos + by);
     onChoose(keyAt(pos + by));
   };
@@ -70,17 +74,21 @@ export default function Plates({ options, choice, meals, slot, locked, other, ch
           className={styles.wheel} data-dragging={drag !== null} data-locked={locked} data-other={other}
           style={{ '--pos': pos + (drag ?? 0) } as CSSProperties}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { start.current = null; setDrag(null); }}
+          onTransitionEnd={(e) => { if (e.propertyName === '--pos') setFrom(pos); }}
           onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); moved.current = false; } }}
         >
-          {[-2, -1, 0, 1, 2].map((d) => {
-            const at = pos + d;
+          {Array.from({ length: Math.abs(pos - from) + 5 }, (_, i) => Math.min(pos, from) - 2 + i).map((at) => {
+            const d = at - pos;
             const recipe = plates[mod(at, plates.length)];
             return (
               <button
                 key={at} className={styles.plate} style={{ '--at': at } as CSSProperties} tabIndex={d ? -1 : 0} aria-hidden={d ? true : undefined}
                 disabled={d ? locked : !recipe} aria-label={recipe ? `See the recipe: ${recipe.name}` : 'Eating out'} onClick={() => (d ? spin(d) : onOpen())}
               >
-                <span><i><Photo recipe={recipe} first sizes="(min-width: 860px) 460px, 300px" /></i></span>
+                <span>
+                  <i><Photo recipe={recipe} first sizes="(min-width: 860px) 460px, 300px" /></i>
+                  {recipe?.kitchen?.latest && recipe.kitchen.made === today && <small className={styles.newTag}>New</small>}
+                </span>
               </button>
             );
           })}

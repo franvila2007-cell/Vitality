@@ -50,19 +50,19 @@ const MAX_OPTIONS = 12;
 
 const CANDIDATES_PER_SEARCH = 10;
 
-async function searchPexels(query: string): Promise<Candidate[]> {
+async function searchPexels(query: string, count = CANDIDATES_PER_SEARCH): Promise<Candidate[]> {
   const key = process.env.PEXELS_API_KEY;
   if (!key) return [];
-  const res = await fetch(`https://api.pexels.com/v1/search?per_page=${CANDIDATES_PER_SEARCH}&query=${encodeURIComponent(query)}`, { headers: { Authorization: key }, signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(`https://api.pexels.com/v1/search?per_page=${count}&query=${encodeURIComponent(query)}`, { headers: { Authorization: key }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Pexels search failed (${res.status})`);
   const body = (await res.json()) as { photos?: { id: number; url: string; alt?: string; photographer?: string; src: { medium: string; large2x: string } }[] };
   return (body.photos ?? []).map((p) => ({ source: 'pexels', id: String(p.id), preview: p.src.medium, full: p.src.large2x, pageUrl: p.url, photographer: p.photographer ?? null, description: p.alt ?? '' }));
 }
 
-async function searchPixabay(query: string): Promise<Candidate[]> {
+async function searchPixabay(query: string, count = CANDIDATES_PER_SEARCH): Promise<Candidate[]> {
   const key = process.env.PIXABAY_API_KEY;
   if (!key) return [];
-  const url = `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&category=food&safesearch=true&per_page=${CANDIDATES_PER_SEARCH}`;
+  const url = `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query.slice(0, 100))}&image_type=photo&category=food&safesearch=true&per_page=${count}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Pixabay search failed (${res.status})`);
   const body = (await res.json()) as { hits?: { id: number; pageURL: string; tags: string; webformatURL: string; largeImageURL: string; user?: string }[] };
@@ -97,6 +97,18 @@ function queriesFor(r: Recipe): string[] {
   return Array.from(new Set([r.photoQuery, name, basic].map((q) => q.trim()).filter(Boolean)));
 }
 
+/**
+ * Vitality plans: two or three plain food words at a time, which is what stock
+ * libraries understand, always with the main food in them and the biggest vegetable.
+ */
+function sturdyQueries(r: Recipe): string[] {
+  const word = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.aliases[0] ?? '') : '');
+  const veg = [...r.fit.items].filter((i) => ['veg', 'fruit'].includes(INGREDIENT_BY_ID.get(i.ingredientId)?.category ?? '')).sort((a, b) => b.grams - a.grams)[0]?.ingredientId ?? null;
+  const [protein, carb, green] = [word(r.mainProteinId), word(r.mainCarbId), word(veg)];
+  const own = queriesFor(r);
+  return Array.from(new Set([own[0], `${protein} ${carb} ${green}`, `${protein} ${carb}`, `${protein} ${green}`].map((q) => q.replace(/\s+/g, ' ').trim()).filter(Boolean)));
+}
+
 const PickSchema = z.object({ best_index: z.number(), reason: z.string() });
 
 const EXACT = `You check stock photos for recipes in a client's meal plan. Pick the one photo that a client would agree shows this dish: the same main protein, the same main carbohydrate (or none), and a similar finished plate. Small differences in garnish or vegetables are fine.
@@ -104,6 +116,11 @@ const EXACT = `You check stock photos for recipes in a client's meal plan. Pick 
 If none is exact, pick the closest: the same kind of dish (a smoothie for a smoothie, an egg breakfast for an egg breakfast, a meat-and-grain plate for a meat-and-grain plate), ideally with the same main protein.
 
 Never pick a photo that shows food the client can't eat, has text, logos or watermarks, is mainly raw ingredients, or is a different kind of dish (a drink for a solid meal, a dessert for a savoury dish). If every photo is like that, answer -1.`;
+
+/** Vitality plans: said on top of EXACT, so the nearest photo wins when none is exact. */
+const NEAREST = `
+
+Compare every photo in this order: 1. the same main protein, cut and cooked the same way (sliced breast, mince, a whole fillet); 2. the same main carbohydrate in the same form (mashed, roasted, on toast, in a bowl); 3. the same colours and main vegetable; 4. one finished portion on a plate or in a bowl, seen close up. A photo of a table full of dishes, or with another carbohydrate next to it such as chips, loses to one without.`;
 
 type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 
@@ -159,7 +176,7 @@ async function pickPhoto(r: Recipe, all: Candidate[], rules: FoodRules, sturdy: 
     ]),
     { type: 'text' as const, text: `Recipe: ${r.name}\nIngredients and method: ${recipeIngredientsLine(r)}. ${r.method}\nThe client can't eat: ${avoid}\n\nWhich photo (0–${candidates.length - 1}) shows this dish, or comes closest? Answer -1 only if none is usable.` },
   ];
-  const { data, usage } = await askClaude({ model: PHOTO_MODEL, system: EXACT, prompt: content, schema: PickSchema, effort: 'low', maxTokens: 4000 });
+  const { data, usage } = await askClaude({ model: PHOTO_MODEL, system: sturdy ? EXACT + NEAREST : EXACT, prompt: content, schema: PickSchema, effort: 'low', maxTokens: 4000 });
   const index = Number.isInteger(data.best_index) && data.best_index >= 0 && data.best_index < candidates.length ? data.best_index : -1;
   return { index, usage, candidates };
 }
@@ -198,14 +215,15 @@ List the foods you can actually see. Then answer:
 - same_kind_of_dish: would a client accept it as roughly this kind of meal? A smoothie for a smoothie, an egg breakfast for an egg breakfast, a meat-or-fish-and-grain plate for a meat-or-fish-and-grain recipe. False for a drink or dessert in place of a solid meal, a solid meal in place of a drink, raw ingredients, or an obviously different dish (egg toast vs a smoothie, a burger vs a rice bowl).
 - matches_recipe: true only if a client reading the recipe would say this IS the dish: same main protein, same main carbohydrate, similar finished plate. Be strict here.`;
 
+const WRONG = { grade: 'wrong' as PhotoGrade, shown: 0 };
 /**
  * The second look at one photo: 'exact' when it clearly is the dish, 'close'
  * when it's the right kind of dish (fine to use, flagged for a glance),
  * 'wrong' when it must not be used.
  */
-export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[], rules?: FoodRules, sturdy = false): Promise<PhotoGrade> {
+export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[], rules?: FoodRules, sturdy = false): Promise<{ grade: PhotoGrade; /** 3 when both main foods can be seen, 2 for only the protein, 1 for only the carbohydrate */ shown: number }> {
   const img = await previewData(c, sturdy);
-  if (!img) return 'wrong';
+  if (!img) return WRONG;
   const avoid = rules ? [...rules.excludedTags, ...rules.excludedTerms].join(', ') || 'nothing' : 'nothing';
   const name = (id: string | null) => (id ? (INGREDIENT_BY_ID.get(id)?.name ?? id) : 'none');
   const { data, usage: u } = await askClaude({
@@ -218,8 +236,8 @@ export async function verifyPhoto(r: Recipe, c: Candidate, usage: ClaudeUsage[],
     schema: VerifySchema, effort: 'low', maxTokens: 2000,
   });
   usage.push(u);
-  if (data.shows_text_or_watermark || data.shows_food_client_cannot_eat || !data.same_kind_of_dish) return 'wrong';
-  return data.matches_recipe && data.main_protein_visible && data.main_carb_visible ? 'exact' : 'close';
+  if (data.shows_text_or_watermark || data.shows_food_client_cannot_eat || !data.same_kind_of_dish) return WRONG;
+  return { grade: data.matches_recipe && data.main_protein_visible && data.main_carb_visible ? 'exact' : 'close', shown: Number(data.main_protein_visible) * 2 + Number(data.main_carb_visible) };
 }
 
 /** What the coach has said about photos for this dish before. */
@@ -258,13 +276,18 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
 
   const seen = new Set<string>(lib.blocked);
   let close: Candidate | null = null;
+  let shown = -1;
   // For a gym plan any error ends the search, as before. For a Vitality plan it's logged and the search goes on.
   const orElse = <T,>(work: Promise<T>, fallback: T): Promise<T> => (sturdy
     ? work.catch((err) => { console.error('meal plan photo step failed', { planId, recipe: r.name, message: err instanceof Error ? err.message : String(err) }); return fallback; })
     : work);
-  for (const q of queriesFor(r)) {
-    const found = [...(await searchPexels(q).catch(() => [])), ...(await orElse(searchPixabay(q), []))];
-    let candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, 8);
+  for (const q of sturdy ? sturdyQueries(r) : queriesFor(r)) {
+    // Vitality plans: twice as many to choose from, and no more searching once a near match shows both main foods.
+    if (sturdy && close && shown === 3) break;
+    const count = sturdy ? 20 : undefined;
+    const pexels = await searchPexels(q, count).catch(() => []);
+    const found = [...(sturdy ? pexels.slice(0, 8) : pexels), ...(await orElse(searchPixabay(q, count), []))];
+    let candidates = found.filter((c) => !seen.has(`${c.source}${c.id}`)).slice(0, sturdy ? 16 : 8);
     candidates.forEach((c) => seen.add(`${c.source}${c.id}`));
     addOptions(candidates);
     // Up to two picks per search: if the first fails the strict look, pick again without it.
@@ -273,12 +296,14 @@ export async function findPhoto(admin: Admin, planId: string, r: Recipe, rules: 
       if (pick.usage) usage.push(pick.usage);
       if (pick.index < 0) break;
       const c = pick.candidates[pick.index];
-      const grade = await orElse(verifyPhoto(r, c, usage, rules, sturdy), 'wrong' as PhotoGrade);
+      const look = await orElse(verifyPhoto(r, c, usage, rules, sturdy), WRONG);
+      const { grade } = look;
       if (grade === 'exact') {
         const url = await orElse<string | null>(storePhoto(admin, planId, r, c, sturdy), null);
         if (url) return { photo: { url, source: c.source, sourceId: c.id, pageUrl: c.pageUrl, photographer: c.photographer }, options };
       }
-      if (grade === 'close') close ??= c;
+      // Gym plans keep the first near match, as before; Vitality plans keep the nearest.
+      if (grade === 'close' && (!close || (sturdy && look.shown > shown))) { close = c; shown = look.shown; }
       candidates = pick.candidates.filter((x) => x !== c);
     }
   }

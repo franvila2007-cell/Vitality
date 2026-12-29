@@ -12,12 +12,14 @@ import { stepsOf } from '@/lib/mealPlan/steps';
 import { islandOf } from '@/lib/shops/towns';
 import { isLevel, levelFromForm } from './budget';
 import { isOtherSize } from './charge';
+import { eatingOut } from './eatingOut';
 import { allBands, type Bands } from './foodCosts';
 import { foodKey, foodsFrom, plain } from './foods';
+import { EXTRA, toHad } from './log';
 import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type TrainingTime } from './plan';
 import { fillWeek, maltaToday, plusDays, weekday, weekOf } from './week';
 
-export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null };
+export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had?: unknown; out_order?: string | null };
 
 /** One press of "Make my recipes" */
 export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; asked?: unknown; created_at: string };
@@ -48,6 +50,8 @@ function likedIn(r: Recipe, liked: Set<string>): string[] {
 
 /** A run that never finished counts as failed after this long. */
 export const RUN_LIMIT_MS = 6 * 60_000;
+/** After this long no more photos are coming. */
+const PHOTOS_MS = 8 * 60_000;
 /** One run is four options for one meal. */
 export const RUNS_A_DAY = 9;
 export const RUNS_A_WEEK = 24;
@@ -109,11 +113,11 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   // The last try for each meal, and the last one that worked.
   const last = slotNames.size ? [...slotNames].flatMap((s) => runs.find((r) => r.slot === s) ?? []) : [];
   const newest = new Set([...slotNames].flatMap((s) => runs.find((r) => r.slot === s && r.status === 'done')?.id ?? []));
-  // No photo of its own: one from their approved plan with the same main food, breakfast for breakfast. Never the same one twice for a meal.
+  // No photo of its own: one from their approved plan built on the same two foods, breakfast for breakfast, or none at all.
+  // Never the same one twice for a meal.
   const shown = new Set<string>();
   const alike = (r: Recipe): string | null => {
-    const fits = state.recipes!.filter((x) => x.mainProteinId === r.mainProteinId && (x.slot === 'breakfast') === (r.slot === 'breakfast'))
-      .sort((a, b) => Number(b.mainCarbId === r.mainCarbId) - Number(a.mainCarbId === r.mainCarbId));
+    const fits = state.recipes!.filter((x) => x.mainProteinId === r.mainProteinId && x.mainCarbId === r.mainCarbId && (x.slot === 'breakfast') === (r.slot === 'breakfast'));
     return fits.map((x) => state.photos?.[x.name]?.url).find((url) => url && !shown.has(`${r.slot}|${url}`)) ?? null;
   };
   const theirs = new Set(recipes.map((r) => r.key));
@@ -126,18 +130,23 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
       theirs.add(key);
       const own = photos[r.name];
-      const photo = typeof own === 'string' ? { photo: own, similar: false } : { photo: own?.url ?? alike(r), similar: true };
+      // Still looking: wait for its own photo rather than show another one first.
+      const looking = own === undefined && Date.parse(run.created_at) > now - PHOTOS_MS;
+      const photo = typeof own === 'string' ? { photo: own, similar: false } : { photo: own?.url ?? (looking ? null : alike(r)), similar: true };
       if (photo.photo) shown.add(`${r.slot}|${photo.photo}`);
-      recipes.push(view(r, key, photo.photo ? photo : { photo: null, similar: false }, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), ...missing(r, (run.asked as { buying?: string[] } | null)?.buying ?? []), latest: newest.has(run.id), looking: own === undefined } }));
+      recipes.push(view(r, key, photo.photo ? photo : { photo: null, similar: false }, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), ...missing(r, (run.asked as { buying?: string[] } | null)?.buying ?? []), latest: newest.has(run.id), looking } }));
     });
   }
 
   const slots = state.targets!.meals.map((m) => ({ slot: m.slot, label: m.label, kcal: m.kcal }));
   const week = fillWeek(slots.map((s) => state.recipes!.flatMap((r, i) => (r.slot === s.slot ? [{ key: keys[i], mainProteinId: r.mainProteinId }] : []))));
   const saved = new Map(p.saved.map((s) => [`${s.day}|${s.slot}`, s]));
+  const out = eatingOut(state.intake!.rules);
+  const orders = new Set(out.flatMap((o) => o.orders.map((x) => x.key)));
 
   const days = [...weekOf(today), ...weekOf(plusDays(today, 7))].map((date) => ({
     date,
+    extra: toHad(saved.get(`${date}|${EXTRA}`)?.had),
     meals: slots.map((s, i): ClientMeal => {
       const row = saved.get(`${date}|${s.slot}`);
       // After a rebuild the old plan's recipes are gone: a swap only counts if it
@@ -145,7 +154,9 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       // eaten ticks and "something else" don't depend on the recipe, so they stay.
       const swapOk = row?.choice === EATING_OUT || (row?.choice_plan_id === p.planId && recipes.some((r) => r.key === row.choice && r.slot === s.slot));
       return { slot: s.slot, choice: swapOk ? row!.choice! : week[i][weekday(date)], eaten: row?.eaten ?? false,
-        other: row && !row.eaten && isOtherSize(row.other) ? { size: row.other, note: row.other_note, kcal: row.other_kcal ?? 0 } : null };
+        other: row && !row.eaten && isOtherSize(row.other) ? { size: row.other, note: row.other_note, kcal: row.other_kcal ?? 0 } : null,
+        had: row && (row.eaten || row.other === 'tracked') ? toHad(row.had) : null,
+        order: row?.choice === EATING_OUT && row.out_order && orders.has(row.out_order) ? row.out_order : null };
     }),
   }));
 
@@ -171,5 +182,6 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     },
     shops: [], shopId: null, bought: [],
     progress: { checkins: [], goalKg: null, weight: false, meals: 0, charged: 0, fullDays: 0, portions: null },
+    out, sessions: [], history: [], usuals: [],
   };
 }

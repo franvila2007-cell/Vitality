@@ -11,9 +11,12 @@ import { PlanSaveError } from './errors';
 import { countMeals, isEnergy, isHunger, looksWrong, parseKg, planKg, toCheckIn, tooLow, type Energy, type Hunger } from './progress';
 import { islandOf } from '@/lib/shops/towns';
 import { EURO, isLevel, levelOfEuro, type Level } from './budget';
-import { isOtherSize, NOTE_MAX, roughKcal, type OtherSize } from './charge';
+import { isOtherSize, isSized, NOTE_MAX, roughKcal, type OtherSize } from './charge';
 import { EATING_OUT, plannedKcal, TRAINING_TIMES, type ClientPlan, type TrainingTime } from './plan';
 import { kitchenRuns, startKitchen } from './kitchenRuns';
+import { EXTRA, hadOf, plannedMeal, READ_MAX, toHad, toItems, type HadItem, type PastDay } from './log';
+import { readMeal, type ReadMeal } from './readMeal';
+import { isKind, toLifts, toSession, type Kind, type Lift } from './training';
 import { foodBands, pricesFor } from './shops';
 import { buildClientPlan, runsLeft, type SavedKitchen, type SavedMeal } from './view';
 import { isDay, maltaToday, mondayOf, plusDays } from './week';
@@ -59,7 +62,7 @@ export async function offPlanWeek(admin: Admin, requestIds: string[], now = new 
   const { data: links, error } = await admin.from('meal_plan_links').select('id, request_id').in('request_id', requestIds);
   if (error) throw error;
   if (!links.length) return [];
-  const { data: rows, error: rowsError } = await admin.from('meal_plan_client_meals').select('link_id, day, slot, eaten, other, other_note, other_kcal')
+  const { data: rows, error: rowsError } = await admin.from('meal_plan_client_meals').select('link_id, day, slot, eaten, other, other_note, other_kcal, had')
     .in('link_id', links.map((l) => l.id)).gte('day', plusDays(today, -6)).lte('day', today);
   if (rowsError) throw rowsError;
   const slotOrder = ['breakfast', 'lunch', 'dinner'];
@@ -68,11 +71,59 @@ export async function offPlanWeek(admin: Admin, requestIds: string[], now = new 
     return {
       requestId: l.request_id,
       planned: mine.filter((r) => r.eaten).length,
-      meals: mine.flatMap((r): OffPlanMeal[] => (isOtherSize(r.other) ? [{ day: r.day, slot: r.slot, size: r.other, note: r.other_note, kcal: r.other_kcal ?? 0 }] : []))
+      meals: mine.flatMap((r): OffPlanMeal[] => (isOtherSize(r.other) ? [{ day: r.day, slot: r.slot, size: r.other, note: toHad(r.had)?.name ?? r.other_note, kcal: r.other_kcal ?? 0 }] : []))
         .sort((a, b) => b.day.localeCompare(a.day) || slotOrder.indexOf(b.slot) - slotOrder.indexOf(a.slot)),
     };
   }).filter((w) => w.meals.length).sort((a, b) => b.meals.length - a.meals.length);
 }
+
+export type Activity = { requestId: string; /** training in the last seven days */ sessions: { day: string; kind: Kind; minutes: number | null; lifts: Lift[] }[]; /** days with anything logged, and what they came to on average */ days: number; kcal: number | null };
+
+/** Training and tracked calories of the last seven days, for the coach to read. */
+export async function activityWeek(admin: Admin, requestIds: string[], now = new Date()): Promise<Activity[]> {
+  if (!requestIds.length) return [];
+  const today = maltaToday(now);
+  const from = plusDays(today, -6);
+  const { data: links, error } = await admin.from('meal_plan_links').select('id, request_id').in('request_id', requestIds);
+  if (error) throw error;
+  if (!links.length) return [];
+  const ids = links.map((l) => l.id);
+  const [training, meals] = await Promise.all([
+    admin.from('meal_plan_training').select('link_id, day, kind, minutes, lifts').in('link_id', ids).gte('day', from).order('day'),
+    // Today isn't over yet, so it would pull the average down.
+    admin.from('meal_plan_client_meals').select('link_id, day, slot, eaten, other, other_kcal, had').in('link_id', ids).gte('day', from).lte('day', plusDays(today, -1)),
+  ]);
+  if (training.error) throw training.error;
+  if (meals.error) throw meals.error;
+  return links.map((l) => {
+    const byDay = new Map<string, number>();
+    for (const r of meals.data) if (r.link_id === l.id && (r.eaten || r.other || r.had)) byDay.set(r.day, (byDay.get(r.day) ?? 0) + (toHad(r.had)?.kcal ?? r.other_kcal ?? 0));
+    const kcals = [...byDay.values()].filter((k) => k > 0);
+    return { requestId: l.request_id, days: byDay.size, kcal: kcals.length ? Math.round(kcals.reduce((a, b) => a + b, 0) / kcals.length / 10) * 10 : null, sessions: training.data.filter((t) => t.link_id === l.id).flatMap((t) => toSession(t) ?? []) };
+  }).filter((a) => a.sessions.length || a.days).sort((a, b) => b.sessions.length - a.sessions.length);
+}
+
+/** Days before this week, from what was saved. */
+function historyOf(rows: { day: string; slot: string; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had: unknown }[], monday: string, plan: ClientPlan): PastDay[] {
+  const days = new Map<string, PastDay>();
+  const order = [...plan.slots.map((s) => s.slot as string), EXTRA];
+  for (const r of rows) {
+    if (r.day >= monday || !(r.eaten || r.other || r.had)) continue;
+    const had = toHad(r.had);
+    // Logged before we kept the dish: what was set aside for that meal.
+    const meal = had ? { name: had.name, kcal: had.kcal, protein: had.protein }
+      : r.eaten ? { name: 'From your plan', kcal: plan.slots.find((s) => s.slot === r.slot)?.kcal ?? 0, protein: null }
+        : { name: r.other === 'skipped' ? 'Skipped' : r.other_note || 'Something else', kcal: r.other_kcal ?? 0, protein: null };
+    const day = days.get(r.day) ?? { day: r.day, meals: [] };
+    day.meals.push({ slot: r.slot, ...meal });
+    days.set(r.day, day);
+  }
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => ({ ...d, meals: d.meals.sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot)) }));
+}
+
+/** How many days back Progress goes, and how often the AI may help read a meal in a day. */
+const HISTORY_DAYS = 35;
+export const READS_A_DAY = 25;
 
 // ── the client's side ───────────────────────────────────────────────────────
 export type OpenPlan = { linkId: string; planId: string; firstOpenedAt: string | null; plan: ClientPlan; /** for checking what they type; never sent to the page */ body: { heightCm: number; kg: number } };
@@ -86,19 +137,21 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
 
   const today = maltaToday(now);
   const monday = mondayOf(today);
-  const [request, approved, saved, runs, bought, bands, logged, checkins] = await Promise.all([
+  const [request, approved, saved, runs, bought, bands, logged, checkins, past, training] = await Promise.all([
     admin.from('meal_plan_requests').select('source').eq('id', link.request_id).single(),
     // A plan edited after its tick can fail its checks again: then it waits for the coach, like an unapproved one.
     admin.from('meal_plans').select('id, state').eq('request_id', link.request_id).not('approved_at', 'is', null).in('status', ['ready', 'generated'])
       .order('version', { ascending: false }).limit(1).maybeSingle(),
-    admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten, other, other_note, other_kcal').eq('link_id', link.id).gte('day', monday).lte('day', plusDays(monday, 13)),
+    admin.from('meal_plan_client_meals').select('day, slot, choice, choice_plan_id, eaten, other, other_note, other_kcal, had, out_order').eq('link_id', link.id).gte('day', monday).lte('day', plusDays(monday, 13)),
     kitchenRuns(admin, link.id),
     admin.from('meal_plan_shopping').select('week, ingredient_id').eq('link_id', link.id).eq('bought', true).in('week', [monday, plusDays(monday, 7)]),
     foodBands(admin),
-    admin.from('meal_plan_client_meals').select('day, eaten, other').eq('link_id', link.id).lte('day', today),
+    admin.from('meal_plan_client_meals').select('day, slot, eaten, other').eq('link_id', link.id).lte('day', today),
     admin.from('meal_plan_progress').select('day, weight_kg, hunger, energy').eq('link_id', link.id).order('day'),
+    admin.from('meal_plan_client_meals').select('day, slot, eaten, other, other_note, other_kcal, had').eq('link_id', link.id).gte('day', plusDays(monday, -HISTORY_DAYS)).lt('day', monday),
+    admin.from('meal_plan_training').select('day, kind, minutes, lifts').eq('link_id', link.id).gte('day', plusDays(today, -120)).order('day'),
   ]);
-  for (const r of [request, approved, saved, bought, logged, checkins]) if (r.error) throw r.error;
+  for (const r of [request, approved, saved, bought, logged, checkins, past, training]) if (r.error) throw r.error;
   if (!hasClientPage(request.data!.source)) return null;
   const state = approved.data?.state as PlanState | undefined;
   if (!approved.data || !state?.recipes?.length || !state.targets || !state.intake) return null;
@@ -119,9 +172,12 @@ export async function openPlan(admin: Admin, token: string, now = new Date()): P
   plan.progress = {
     checkins: (checkins.data ?? []).map(toCheckIn).map((c) => (weight ? c : { ...c, kg: null })),
     goalKg: weight && link.goal_kg !== null ? Number(link.goal_kg) : null, weight,
-    ...countMeals((logged.data ?? []).map((r) => ({ day: r.day, eaten: r.eaten, other: isOtherSize(r.other) ? { size: r.other, note: null, kcal: 0 } : null })), plan.slots.length),
+    ...countMeals((logged.data ?? []).filter((r) => r.slot !== EXTRA).map((r) => ({ day: r.day, eaten: r.eaten, other: isOtherSize(r.other) ? { size: r.other, note: null, kcal: 0 } : null })), plan.slots.length),
     portions: state.adjusted?.at(-1)?.day ?? null,
   };
+  plan.sessions = (training.data ?? []).flatMap((t) => toSession(t) ?? []);
+  plan.history = historyOf(past.data ?? [], monday, plan);
+  plan.usuals = [...(past.data ?? [])].sort((a, b) => b.day.localeCompare(a.day)).flatMap((r) => toHad(r.had)?.items ?? []).slice(0, 30);
   return { linkId: link.id, planId, firstOpenedAt: link.first_opened_at, plan, body: { heightCm: state.intake.targets.heightCm, kg: planKg(state) } };
 }
 
@@ -129,6 +185,16 @@ export type PlanAction =
   | { action: 'open' }
   | { action: 'swap'; day: string; slot: string; choice: string }
   | { action: 'eat'; day: string; slot: string; eaten: boolean }
+  /** What they had instead, or their snacks and drinks (slot 'extra', the whole day's list) */
+  | { action: 'had'; day: string; slot: string; items: HadItem[] }
+  /** Works out what they typed; saves nothing */
+  | { action: 'read_meal'; text: string }
+  /** What they'll order when eating out */
+  | { action: 'order'; day: string; slot: string; order: string | null }
+  | { action: 'trained'; day: string; kind: Kind; minutes: number | null; lifts: Lift[] }
+  | { action: 'untrained'; day: string; kind: Kind }
+  /** Just today's weight */
+  | { action: 'weigh'; kg: number | string }
   /** Had something else, or skipped it; size null undoes it */
   | { action: 'other'; day: string; slot: string; size: OtherSize | null; note?: string }
   | { action: 'training'; training: TrainingTime }
@@ -151,7 +217,7 @@ export type PlanAction =
   | { action: 'bought'; week: string; ingredient: string; bought: boolean };
 
 /** Saves one thing the client did. Swaps can only use a recipe for that meal from this client's own approved plan. */
-export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<{ kitchenRuns: string[] } | void> {
+export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown): Promise<{ kitchenRuns: string[] } | { read: ReadMeal } | void> {
   const b = (body ?? {}) as Record<string, unknown>;
   const now = new Date().toISOString();
   const { plan, linkId } = open;
@@ -187,7 +253,40 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
     if (error) throw error;
     return;
   }
-  if (b.action === 'checkin' || b.action === 'goal') {
+  // Yesterday is allowed so a page left open past midnight still saves to the day it shows.
+  const dayOk = (last: string) => { if (!isDay(b.day) || b.day < plusDays(plan.today, -1) || b.day > last) throw new PlanSaveError('That day can’t be changed.'); return b.day; };
+  if (b.action === 'read_meal') {
+    const text = typeof b.text === 'string' ? b.text.replace(/\s+/g, ' ').trim() : '';
+    if (text.length < 2 || text.length > READ_MAX) throw new PlanSaveError('Tell us what it was in a few words.');
+    const mayAsk = async () => {
+      const { data, error } = await admin.from('meal_plan_links').select('reads').eq('id', linkId).single();
+      if (error) throw error;
+      const reads = (data.reads ?? {}) as { day?: string; n?: number };
+      const n = reads.day === plan.today ? (reads.n ?? 0) : 0;
+      if (n >= READS_A_DAY) return false;
+      const { error: saveError } = await admin.from('meal_plan_links').update({ reads: { day: plan.today, n: n + 1 } }).eq('id', linkId);
+      if (saveError) throw saveError;
+      return true;
+    };
+    return { read: await readMeal(admin, text, { mayAsk }) };
+  }
+  if (b.action === 'trained' || b.action === 'untrained') {
+    const day = dayOk(plan.today);
+    if (!isKind(b.kind)) throw new PlanSaveError('Pick what you did.');
+    if (b.action === 'untrained') {
+      const { error } = await admin.from('meal_plan_training').delete().eq('link_id', linkId).eq('day', day).eq('kind', b.kind);
+      if (error) throw error;
+      return;
+    }
+    const minutes = b.minutes ?? null;
+    const lifts = b.kind === 'weights' ? toLifts(b.lifts) : [];
+    if (minutes !== null && !(Number.isInteger(minutes) && (minutes as number) >= 1 && (minutes as number) <= 600)) throw new PlanSaveError('Check the minutes.');
+    if (!lifts) throw new PlanSaveError('Check the numbers of your exercises.');
+    const { error } = await admin.from('meal_plan_training').upsert({ link_id: linkId, day, kind: b.kind, minutes: minutes as number | null, lifts, updated_at: now }, { onConflict: 'link_id,day,kind' });
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'checkin' || b.action === 'goal' || b.action === 'weigh') {
     const typed = b.kg ?? null;
     if (typed !== null && !plan.progress.weight) throw new PlanSaveError('Your coach will look at this with you.');
     const kg = parseKg(typed);
@@ -198,12 +297,15 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
       if (error) throw error;
       return;
     }
-    const [hunger, energy] = [b.hunger ?? null, b.energy ?? null];
+    const before = plan.progress.checkins.find((c) => c.day === plan.today);
+    // Only a weight: what they said about the week stays.
+    const [hunger, energy] = b.action === 'weigh' ? [before?.hunger ?? null, before?.energy ?? null] : [b.hunger ?? null, b.energy ?? null];
+    if (b.action === 'weigh' && kg === null) throw new PlanSaveError('Type your weight in kg, like 72.5.');
     if ((hunger !== null && !isHunger(hunger)) || (energy !== null && !isEnergy(energy))) throw new PlanSaveError('Pick one of the answers.');
     if (kg === null && !hunger && !energy) throw new PlanSaveError('Fill in at least one part.');
     const last = plan.progress.checkins.findLast((c) => c.kg !== null && c.day !== plan.today)?.kg ?? open.body.kg;
     if (kg !== null && looksWrong(kg, last)) throw new PlanSaveError('That’s very different from before. Check the number, or message your coach.');
-    const { error } = await admin.from('meal_plan_progress').upsert({ link_id: linkId, day: plan.today, weight_kg: kg, hunger, energy, updated_at: now }, { onConflict: 'link_id,day' });
+    const { error } = await admin.from('meal_plan_progress').upsert({ link_id: linkId, day: plan.today, weight_kg: kg ?? before?.kg ?? null, hunger, energy, updated_at: now }, { onConflict: 'link_id,day' });
     if (error) throw error;
     return;
   }
@@ -247,37 +349,60 @@ export async function savePlanAction(admin: Admin, open: OpenPlan, body: unknown
     if (error) throw error;
     return;
   }
-  if (b.action !== 'swap' && b.action !== 'eat' && b.action !== 'other') throw new PlanSaveError('Unknown action.');
+  if (b.action === 'had' && b.slot === EXTRA) {
+    const day = dayOk(plan.today);
+    const items = toItems(b.items);
+    if (!items) throw new PlanSaveError('Check the calories you typed.');
+    const { error } = await admin.from('meal_plan_client_meals').upsert({ link_id: linkId, day, slot: EXTRA, had: items.length ? hadOf(items) : null, updated_at: now }, { onConflict: 'link_id,day,slot' });
+    if (error) throw error;
+    return;
+  }
+  if (!['swap', 'eat', 'other', 'had', 'order'].includes(b.action as string)) throw new PlanSaveError('Unknown action.');
 
   const slot = plan.slots.find((s) => s.slot === b.slot)?.slot;
   if (!slot) throw new PlanSaveError('That meal is not in this plan.');
-  // Yesterday is allowed so a page left open past midnight still saves to the day it shows.
-  const last = b.action !== 'swap' ? plan.today : plusDays(mondayOf(plan.today), 13);
-  if (!isDay(b.day) || b.day < plusDays(plan.today, -1) || b.day > last) throw new PlanSaveError('That day can’t be changed.');
+  const day = dayOk(b.action === 'swap' || b.action === 'order' ? plusDays(mondayOf(plan.today), 13) : plan.today);
 
-  const row = { link_id: linkId, day: b.day, slot, updated_at: now };
+  const row = { link_id: linkId, day, slot, updated_at: now };
+  // On a Monday, yesterday is in last week, which the page no longer holds: go by what's set aside for that meal.
+  const meal = plan.days.find((d) => d.date === day)?.meals.find((m) => m.slot === slot);
+  const setAside = plan.slots.find((s) => s.slot === slot)!.kcal;
   if (b.action === 'eat') {
     if (typeof b.eaten !== 'boolean') throw new PlanSaveError('Unknown action.');
-    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, eaten: b.eaten, other: null, other_note: null, other_kcal: null }, { onConflict: 'link_id,day,slot' });
+    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, eaten: b.eaten, other: null, other_note: null, other_kcal: null, had: !b.eaten ? null : meal ? plannedMeal(plan, meal) : { name: 'From your plan', kcal: setAside, protein: null, carbs: null, fat: null } }, { onConflict: 'link_id,day,slot' });
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'had') {
+    const items = toItems(b.items);
+    if (!items?.length) throw new PlanSaveError('Add what you had first.');
+    const had = hadOf(items);
+    // Out for a meal, as planned: that is the planned meal, whatever was on the plate.
+    const asPlanned = meal?.choice === EATING_OUT;
+    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, eaten: asPlanned, other: asPlanned ? null : 'tracked', other_note: null, other_kcal: asPlanned ? null : had.kcal, had }, { onConflict: 'link_id,day,slot' });
+    if (error) throw error;
+    return;
+  }
+  if (b.action === 'order') {
+    if (b.order !== null && !plan.out.some((p) => p.orders.some((o) => o.key === b.order))) throw new PlanSaveError('That order is not in this plan.');
+    const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, choice: EATING_OUT, choice_plan_id: open.planId, out_order: b.order as string | null }, { onConflict: 'link_id,day,slot' });
     if (error) throw error;
     return;
   }
   if (b.action === 'other') {
-    if (b.size !== null && !isOtherSize(b.size)) throw new PlanSaveError('Unknown action.');
+    if (b.size !== null && !isSized(b.size)) throw new PlanSaveError('Unknown action.');
     if (b.note !== undefined && typeof b.note !== 'string') throw new PlanSaveError('Unknown action.');
     const note = (b.note ?? '').replace(/\s+/g, ' ').trim();
     if (note.length > NOTE_MAX) throw new PlanSaveError('That note is too long.');
-    const meal = plan.days.find((d) => d.date === b.day)?.meals.find((m) => m.slot === slot);
-    // On a Monday, yesterday is in last week, which the page no longer holds: go by what's set aside for that meal.
-    const planned = meal ? plannedKcal(plan, meal) : plan.slots.find((s) => s.slot === slot)!.kcal;
+    const planned = meal ? plannedKcal(plan, meal) : setAside;
     const { error } = await admin.from('meal_plan_client_meals').upsert(
-      { ...row, eaten: false, other: b.size, other_note: b.size ? note || null : null, other_kcal: b.size ? roughKcal(planned, b.size) : null },
+      { ...row, eaten: false, other: b.size, other_note: b.size ? note || null : null, other_kcal: b.size ? roughKcal(planned, b.size) : null, had: null },
       { onConflict: 'link_id,day,slot' },
     );
     if (error) throw error;
     return;
   }
   if (b.choice !== EATING_OUT && !plan.recipes.some((r) => r.key === b.choice && r.slot === slot)) throw new PlanSaveError('That recipe is not in this plan.');
-  const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, choice: b.choice as string, choice_plan_id: open.planId }, { onConflict: 'link_id,day,slot' });
+  const { error } = await admin.from('meal_plan_client_meals').upsert({ ...row, choice: b.choice as string, choice_plan_id: open.planId, out_order: null }, { onConflict: 'link_id,day,slot' });
   if (error) throw error;
 }

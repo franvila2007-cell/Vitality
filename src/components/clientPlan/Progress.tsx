@@ -1,10 +1,11 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import type { ClientPlan } from '@/lib/clientPlan/plan';
-import { ENERGY, HUNGER, parseKg, roadmap, towardsGoal, type Energy, type Hunger } from '@/lib/clientPlan/progress';
+import { ENERGY, felt, HUNGER, parseKg, roadmap, towardsGoal, type Energy, type Hunger } from '@/lib/clientPlan/progress';
 import { plusDays, shortDate } from '@/lib/clientPlan/week';
 import { Icon } from './parts';
 import type { PlanActions } from './PlanApp';
+import { FoodTracker, TrainingTracker, WeekNumbers } from './Tracker';
 import WeightChart from './WeightChart';
 import styles from './plan.module.css';
 
@@ -26,27 +27,17 @@ function Choice<K extends string>({ label, options, value, onPick }: { label: st
 
 function CheckInForm({ plan, act, onDone }: { plan: ClientPlan; act: PlanActions; onDone: () => void }) {
   const today = plan.progress.checkins.find((c) => c.day === plan.today);
-  const [kg, setKg] = useState(today?.kg ? String(today.kg) : '');
   const [hunger, setHunger] = useState<Hunger | null>(today?.hunger ?? null);
   const [energy, setEnergy] = useState<Energy | null>(today?.energy ?? null);
-  const [wrong, setWrong] = useState(false);
   return (
     <form className={styles.checkin} onSubmit={(e) => {
       e.preventDefault();
-      const n = parseKg(kg);
-      if (kg.trim() && n === null) return setWrong(true);
-      act.checkin({ kg: n, hunger, energy });
+      act.checkin({ kg: today?.kg ?? null, hunger, energy });
       onDone();
     }}>
       <Choice label="How full did your meals leave you?" options={HUNGER} value={hunger} onPick={setHunger} />
       <Choice label="How was your energy?" options={ENERGY} value={energy} onPick={setEnergy} />
-      {plan.progress.weight && (
-        <label>Your weight <small>if you want to</small>
-          <span><input inputMode="decimal" autoComplete="off" value={kg} onChange={(e) => { setKg(e.target.value); setWrong(false); }} aria-invalid={wrong} aria-describedby="kg-help" />kg</span>
-        </label>
-      )}
-      {plan.progress.weight && <p id="kg-help" className={styles.note} role={wrong ? 'alert' : undefined}>{wrong ? 'Type it like 72.5.' : 'Best in the morning, before breakfast.'}</p>}
-      <div className={styles.acts}><button className={styles.primary} disabled={!kg.trim() && !hunger && !energy}>Save my check-in</button></div>
+      <div className={styles.acts}><button className={styles.primary} disabled={!hunger && !energy}>Save my check-in</button></div>
     </form>
   );
 }
@@ -102,7 +93,7 @@ function Road({ plan }: { plan: ClientPlan }) {
 /** How it's going: a short weekly check-in, the road ahead, and their weight if they want to track it. */
 export default function Progress({ plan, act }: { plan: ClientPlan; act: PlanActions }) {
   const { progress } = plan;
-  const last = progress.checkins.at(-1);
+  const last = progress.checkins.findLast(felt);
   const recent = last && last.day > plusDays(plan.today, -7);
   const [editing, setEditing] = useState(false);
   const weights = progress.checkins.flatMap((c) => (c.kg === null ? [] : [{ day: c.day, kg: c.kg }]));
@@ -113,6 +104,27 @@ export default function Progress({ plan, act }: { plan: ClientPlan; act: PlanAct
       <p className={styles.eyebrow}>My progress</p>
       <h1>{next ? <>Next stop: <em>{next.title.replace(/^First/, 'first')}</em></> : <>You did <em>all of it.</em></>}</h1>
       <p className={styles.lead}>{progress.meals ? `${progress.meals} ${progress.meals === 1 ? 'meal' : 'meals'} logged so far. Missed a day? Nothing is lost.` : 'Every meal you log moves you along the road.'}</p>
+
+      <WeekNumbers plan={plan} />
+      <FoodTracker plan={plan} />
+      <TrainingTracker plan={plan} act={act} />
+
+      {progress.weight && (
+        <section className={styles.panel}>
+          <h2>Your <em>weight</em></h2>
+          {weights.length > 0 ? (
+            <>
+              <p className={styles.kg}><strong>{kgText(weights.at(-1)!.kg)}</strong>{weights.length > 1 && <span>{Math.abs(change) < 0.05 ? 'The same as' : `${kgText(Math.abs(change))} ${change < 0 ? 'down' : 'up'} since`} {shortDate(weights[0].day)}</span>}</p>
+              {weights.length > 1 ? <WeightChart points={weights} goal={progress.goalKg} /> : <p>Your line starts with the next one.</p>}
+              <Goal plan={plan} act={act} />
+              <p className={styles.note}>Weight moves up and down from day to day. The line over a few weeks is what counts.</p>
+              <p className={styles.note}>{progress.portions ? `Your coach updated your portions for your new weight on ${shortDate(progress.portions)}.` : 'As your weight changes, your coach checks if your portions should too.'}</p>
+              {weights.length > 1 && <details><summary>All my weights</summary><table><tbody>{weights.toReversed().map((w) => <tr key={w.day}><th scope="row">{shortDate(w.day)}</th><td>{kgText(w.kg)}</td></tr>)}</tbody></table></details>}
+            </>
+          ) : <p>Only if you want to. It helps your coach see if your portions still fit.</p>}
+          <button className={styles.addOne} onClick={() => act.open({ type: 'weigh' })}><Icon name="plus" />Log my weight</button>
+        </section>
+      )}
 
       <section className={styles.panel}>
         {recent && !editing ? (
@@ -133,17 +145,6 @@ export default function Progress({ plan, act }: { plan: ClientPlan; act: PlanAct
       <h2 className={styles.roadTitle}>Your <em>roadmap</em></h2>
       <Road plan={plan} />
 
-      {progress.weight && weights.length > 0 && (
-        <section className={styles.panel}>
-          <h2>Your <em>weight</em></h2>
-          <p className={styles.kg}><strong>{kgText(weights.at(-1)!.kg)}</strong>{weights.length > 1 && <span>{Math.abs(change) < 0.05 ? 'The same as' : `${kgText(Math.abs(change))} ${change < 0 ? 'down' : 'up'} since`} {shortDate(weights[0].day)}</span>}</p>
-          {weights.length > 1 ? <WeightChart points={weights} goal={progress.goalKg} /> : <p>Your line starts with your next check-in.</p>}
-          <Goal plan={plan} act={act} />
-          <p className={styles.note}>Weight moves up and down from day to day. The line over a few weeks is what counts.</p>
-          <p className={styles.note}>{progress.portions ? `Your coach updated your portions for your new weight on ${shortDate(progress.portions)}.` : 'As your weight changes, your coach checks if your portions should too.'}</p>
-          {weights.length > 1 && <details><summary>All my weights</summary><table><tbody>{weights.toReversed().map((w) => <tr key={w.day}><th scope="row">{shortDate(w.day)}</th><td>{kgText(w.kg)}</td></tr>)}</tbody></table></details>}
-        </section>
-      )}
       <p className={styles.note}>Only you and your coach see this. Anyone with your link can open your plan, so keep it to yourself.</p>
     </div>
   );

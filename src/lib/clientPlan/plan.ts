@@ -6,7 +6,9 @@ import type { MealSlot } from '@/lib/mealPlan/targets';
 import type { Level } from './budget';
 import type { OtherSize } from './charge';
 import type { Band } from './foodCosts';
+import type { Had, HadItem, PastDay } from './log';
 import type { Progress } from './progress';
+import type { Session } from './training';
 import type { ClientShop } from './shopping';
 
 export const EATING_OUT = 'out';
@@ -66,8 +68,15 @@ export type ClientMeal = {
   eaten: boolean;
   /** What they had instead. kcal is a rough guess. Never set together with eaten. */
   other: { size: OtherSize; note: string | null; kcal: number } | null;
+  /** What it was and what it came to, saved when it was logged */
+  had: Had | null;
+  /** What they'll order, when eating out */
+  order: string | null;
 };
-export type ClientDay = { date: string; meals: ClientMeal[] };
+export type ClientDay = { date: string; meals: ClientMeal[]; /** snacks and drinks */ extra: Had | null };
+/** Somewhere to eat, with only the orders this client may have. Numbers are a rough guess. */
+export type OutOrder = PlanMacros & { key: string; name: string; /** a tip for ordering it */ ask: string; breakfast: boolean };
+export type OutPlace = { key: string; name: string; orders: OutOrder[] };
 export type ClientPlan = {
   firstName: string;
   /** Up to three foods they told us they enjoy that the plan is built on */
@@ -89,18 +98,26 @@ export type ClientPlan = {
   /** In the basket already, as "Monday|ingredient id" */
   bought: string[];
   progress: Progress;
+  out: OutPlace[];
+  /** Training of the last weeks, oldest first */
+  sessions: Session[];
+  /** Days before this week, oldest first */
+  history: PastDay[];
+  /** Foods tracked before this week, newest first */
+  usuals: HadItem[];
 };
 
 /** What a planned meal comes to: its recipe, or what's set aside for eating out. */
-export const plannedKcal = (plan: Pick<ClientPlan, 'recipes' | 'slots'>, m: Pick<ClientMeal, 'slot' | 'choice'>) =>
-  plan.recipes.find((r) => r.key === m.choice)?.kcal ?? plan.slots.find((s) => s.slot === m.slot)!.kcal;
+export const plannedKcal = (plan: Pick<ClientPlan, 'recipes' | 'slots' | 'out'>, m: Pick<ClientMeal, 'slot' | 'choice' | 'order'>) =>
+  (m.choice === EATING_OUT ? plan.out.flatMap((p) => p.orders).find((o) => o.key === m.order) : plan.recipes.find((r) => r.key === m.choice))?.kcal ?? plan.slots.find((s) => s.slot === m.slot)!.kcal;
 
-/** Totals for a day's chosen meals. Eating out counts its set-aside calories only. */
-export function dayTotals(plan: Pick<ClientPlan, 'recipes' | 'slots'>, meals: ClientMeal[]): PlanMacros {
+/** Totals for a day's chosen meals. Eating out counts what they'll order, or its set-aside calories only. */
+export function dayTotals(plan: Pick<ClientPlan, 'recipes' | 'slots' | 'out'>, meals: ClientMeal[]): PlanMacros {
   const t: PlanMacros = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   for (const m of meals) {
-    if (m.choice === EATING_OUT) { t.kcal += plan.slots.find((s) => s.slot === m.slot)!.kcal; continue; }
-    const r = plan.recipes.find((x) => x.key === m.choice)!;
+    const order = m.choice === EATING_OUT && plan.out.flatMap((p) => p.orders).find((o) => o.key === m.order);
+    if (m.choice === EATING_OUT && !order) { t.kcal += plan.slots.find((s) => s.slot === m.slot)!.kcal; continue; }
+    const r = order || plan.recipes.find((x) => x.key === m.choice)!;
     t.kcal += r.kcal; t.protein += r.protein; t.carbs += r.carbs; t.fat += r.fat;
   }
   return t;

@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { progressForCoach, type ProgressForCoach } from '@/lib/clientPlan/adjust';
-import { ENERGY, HUNGER } from '@/lib/clientPlan/progress';
+import { ENERGY, felt, HUNGER } from '@/lib/clientPlan/progress';
 import { shortDate } from '@/lib/clientPlan/week';
 import PortionsButton from './PortionsButton';
 
@@ -31,6 +31,8 @@ export default async function PlanProgress() {
           {clients.map((c) => {
             const person = people.get(c.requestId)!;
             const last = c.checkins.at(-1)!;
+            // Someone can log just their weight now, so how they felt may be from an earlier day.
+            const mood = c.checkins.findLast(felt);
             const w = c.checkins.filter((x) => x.kg !== null);
             const s = c.suggestion;
             return (
@@ -44,8 +46,8 @@ export default async function PlanProgress() {
                   {[
                     w.length > 1 ? `${kg(w[0].kg!)} to ${kg(w.at(-1)!.kg!)} since ${shortDate(w[0].day)}` : w.length === 1 ? kg(w[0].kg!) : null,
                     c.goalKg !== null && `goal ${kg(c.goalKg)}`,
-                    last.hunger && `meals: ${HUNGER[last.hunger].toLowerCase()}`,
-                    last.energy && `energy: ${ENERGY[last.energy].toLowerCase()}`,
+                    mood?.hunger && `meals: ${HUNGER[mood.hunger].toLowerCase()}`,
+                    mood?.energy && `energy: ${ENERGY[mood.energy].toLowerCase()}`,
                   ].filter(Boolean).join(' · ')}
                 </p>
                 {s && (

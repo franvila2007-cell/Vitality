@@ -17,6 +17,8 @@ export type CheckIn = { day: string; kg: number | null; hunger: Hunger | null; e
 export const toCheckIn = (r: { day: string; weight_kg: number | null; hunger: string | null; energy: string | null }): CheckIn => ({ day: r.day, kg: r.weight_kg === null ? null : Number(r.weight_kg), hunger: isHunger(r.hunger) ? r.hunger : null, energy: isEnergy(r.energy) ? r.energy : null });
 /** The weight the plan's portions are worked out from. */
 export const planKg = (state: PlanState) => state.adjusted?.at(-1)?.toKg ?? state.intake!.targets.weightKg;
+/** Told us how the week felt, not only a weight. */
+export const felt = (c: CheckIn) => c.hunger !== null || c.energy !== null;
 export type Progress = {
   /** Oldest first. Only what they typed on this page: the weight from their form never comes here. */
   checkins: CheckIn[];
@@ -54,14 +56,15 @@ export function countMeals(rows: LoggedMeal[], mealsADay: number) {
 /** The road, in order. Every stop counts something already done, so none is ever lost. */
 export type Stop = { key: string; title: string; about: string; at: number; of: number; unit: string; done: boolean };
 export function roadmap(p: Pick<Progress, 'checkins' | 'meals' | 'charged' | 'fullDays'>): Stop[] {
+  const checkins = p.checkins.filter(felt).length;
   const stop = (key: string, title: string, about: string, have: number, of: number, unit: string): Stop => ({ key, title, about, at: Math.min(have, of), of, unit, done: have >= of });
   return [
     stop('meal', 'First meal', 'Tap “I’ve eaten it” after a meal.', p.meals, 1, 'meal'),
     stop('day', 'First full day', 'Log every meal in one day.', p.fullDays, 1, 'day'),
-    stop('checkin', 'First check-in', 'Tell us how the week felt.', p.checkins.length, 1, 'check-in'),
+    stop('checkin', 'First check-in', 'Tell us how the week felt.', checkins, 1, 'check-in'),
     stop('week', '7 charged days', 'They don’t have to be in a row.', p.charged, 7, 'days'),
     stop('meals', '40 meals logged', 'Every one counts.', p.meals, 40, 'meals'),
-    stop('month', '4 check-ins', 'Now we can see a real trend.', p.checkins.length, 4, 'check-ins'),
+    stop('month', '4 check-ins', 'Now we can see a real trend.', checkins, 4, 'check-ins'),
     stop('habit', '30 charged days', 'This is just how you eat now.', p.charged, 30, 'days'),
   ];
 }

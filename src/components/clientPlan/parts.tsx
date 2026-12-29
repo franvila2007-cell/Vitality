@@ -63,6 +63,7 @@ export function Photo({ recipe, sizes, first, alt = '', tag }: { recipe: ClientR
   // If resizing the photo ever fails, show the stored file as it is.
   const [raw, setRaw] = useState(false);
   if (!recipe) return <span className={styles.out}>Eating out</span>;
+  if (!recipe.photo && recipe.kitchen?.looking) return <span className={`${styles.out} ${styles.noPhoto} ${styles.seeking}`}><span>Finding the photo</span></span>;
   if (!recipe.photo) return <span className={`${styles.out} ${styles.noPhoto}`}><span>{recipe.name}</span></span>;
   return <>{tag && recipe.similar && <span className={styles.similar}>Similar dish</span>}<Image src={recipe.photo} alt={alt} fill draggable={false} sizes={sizes} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'auto'} unoptimized={raw} onError={() => setRaw(true)} /></>;
 }

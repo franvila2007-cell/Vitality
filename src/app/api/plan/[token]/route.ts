@@ -32,6 +32,7 @@ export async function POST(req: Request, ctx: RouteContext<'/api/plan/[token]'>)
     const open = await openPlan(admin, token);
     if (!open) return reply({ error: 'closed' }, 404);
     const started = await savePlanAction(admin, open, await req.json().catch(() => null));
+    if (started && 'read' in started) return reply(started.read);
     if (started) after(() => Promise.all(started.kitchenRuns.map((id) => makeKitchenRecipes(admin, id, { deadline }))));
     return reply({ ok: true });
   } catch (err) {
