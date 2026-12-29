@@ -62,7 +62,7 @@ async function main() {
 
   // ── the page ──────────────────────────────────────────────────────────────
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [], shops: [], shop_products: [], shop_branches: [], food_costs: [], foods_global: [{ name: 'fries', type: 'per100g', data: { cal: 312, prot: 3.4, carb: 41, fat: 15, defaultGrams: 115 } }], food_synonyms: [],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], meal_plan_training: [], shops: [], shop_products: [], shop_branches: [], food_costs: [], foods_global: [{ name: 'fries', type: 'per100g', data: { cal: 312, prot: 3.4, carb: 41, fat: 15, defaultGrams: 115 } }, { name: 'pizza slice', type: 'perUnit', data: { cal: 285, prot: 12, carb: 36, fat: 10, label: 'slice of pizza', avgGrams: 107 } }, { name: 'pizza', type: 'dish', data: { cal: 2280, prot: 96, carb: 288, fat: 80, avgGrams: 850 } }], food_synonyms: [],
     meal_plan_requests: [{ id: 'r1', source: 'vitality', answers: {} }, { id: 'r2', source: 'vitality', answers: {} }],
     meal_plans: [{ id: 'p1', request_id: 'r1', version: 1, status: 'ready', approved_at: 'x', state: state(body()) }, { id: 'p2', request_id: 'r2', version: 1, status: 'ready', approved_at: 'x', state: state(body({ age: 16 }), rules({ excludedTags: ['fish'] })) }],
   };
@@ -149,6 +149,11 @@ async function main() {
   const ask = async (text: string) => { asked = text; return [{ label: 'Chips', db: 'fries', grams: 150, cal: 1, protein_g: 1, carbs_g: 1, fat_g: 1 }, { label: 'Octopus salad', db: null, grams: 300, cal: 320, protein_g: 30, carbs_g: 10, fat_g: 12 }]; };
   const free = await readMeal(admin, '2 pastizzi', { mayAsk: async () => { throw new Error('asked'); }, ask });
   check('foods we know never cost an AI call', free.items.length === 1 && free.items[0].kcal === 340 && !free.missing.length, free);
+  const pizza = async (text: string) => { const r = await readMeal(admin, text, { mayAsk: async () => false, ask }); return r.items.reduce((n, x) => n + x.kcal, 0); };
+  const sizes: [string, number][] = [['a pizza', 834], ['half a margherita pizza', 417], ['a margherita', 834], ['2 pizzas', 1668], ['a small pizza', 834], ['a regular pepperoni pizza', 834], ['a mini pizza', 570], ['a medium pizza', 1710], ['a large pizza', 2280], ['half a large margherita pizza', 1140], ['a takeaway pizza', 2280], ['a medium takeaway pizza', 1710], ['a small takeaway pizza', 834], ['2 slices of pizza', 570], ['pizza', 855]];
+  for (const [text, kcal] of sizes) { const got = await pizza(text); check(`"${text}" is ${kcal} kcal`, got === kcal, got); }
+  const both = await readMeal(admin, 'large fries and a pizza', { mayAsk: async () => false, ask });
+  check('a large side doesn’t make the pizza large', both.items.some((x) => x.kcal === 834), both);
   const mixed = await readMeal(admin, 'chicken wrap and octopus salad', { mayAsk: async () => true, ask });
   const guessed = mixed.items.find((x) => x.label === 'Octopus salad')!, known = mixed.items.find((x) => x.label === 'Chips');
   check('only the unknown part is sent', asked === 'octopus salad', asked);

@@ -21,6 +21,17 @@ async function foodList(admin: Admin): Promise<VittoFoods> {
   return kept.foods;
 }
 
+// The app's list has one pizza: a big takeaway one to share (2,280 kcal). Someone
+// logging "a pizza" had a restaurant one, so here that's a classic margherita
+// (Pizza Express, 327 g, from CalorieKing). The list's own pizza stays for sizes
+// it fits: medium, large and takeaway, and as the base for mini and personal ones.
+const PIZZA = String.raw`(?:(?!and\b|with\b|then\b|plus\b)[a-z]+[ -]+){0,3}(?:pizzas?|piza|pitza|margherita)\b`;
+const LIST_PIZZA = new RegExp(String.raw`\b(?:tiny|mini|personal|snack|medium|med|large|big|xl|xxl|huge|giant|family)\b[ -]+(?:sized? )?${PIZZA}`, 'i');
+const PLAIN_SIZE = new RegExp(String.raw`\b(?:small|regular|normal|standard|average)[ -]+(?:sized? )?(?=${PIZZA})`, 'gi');
+const TAKEAWAY = new RegExp(String.raw`\btake[- ]?away[ -]+(?=${PIZZA})`, 'gi');
+const RESTAURANT_PIZZA: VittoFoods['db'][string] = { type: 'dish', cal: 834, prot: 37.6, carb: 111.5, fat: 24.9, avgGrams: 327 };
+const withPizza = (foods: VittoFoods, text: string): VittoFoods => (LIST_PIZZA.test(text) ? foods : { ...foods, db: { ...foods.db, pizza: RESTAURANT_PIZZA } });
+
 const toItem = (p: ParsedFoodPart): HadItem => {
   // Not on the food list: its calories are a guess, and we never guess the rest.
   const known = !!p.matchedFood;
@@ -29,8 +40,10 @@ const toItem = (p: ParsedFoodPart): HadItem => {
 
 export async function readMeal(admin: Admin, text: string, opts: { /** books one AI read; false when there are none left today */ mayAsk: () => Promise<boolean>; ask?: typeof llmParseFoodMessage }): Promise<ReadMeal> {
   const { mayAsk, ask = llmParseFoodMessage } = opts;
-  const foods = await foodList(admin);
-  const read = parseFoodText(text, foods);
+  // A takeaway pizza is a large one, unless they said another size.
+  const said = text.replace(TAKEAWAY, LIST_PIZZA.test(text) || text.search(PLAIN_SIZE) >= 0 ? '' : 'large ').replace(PLAIN_SIZE, '');
+  const foods = withPizza(await foodList(admin), said);
+  const read = parseFoodText(said, foods);
   const sure = read.confident.map(toItem);
   if (!read.needsLLM) return { items: sure, missing: [] };
   const key = process.env.ANTHROPIC_API_KEY;
