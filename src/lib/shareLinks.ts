@@ -10,11 +10,62 @@ export type ShareLink = { id: string; emoji: string; title: string; /** what it'
 export const SHARE_LINKS: ShareLink[] = [
   { id: 'join', emoji: '👋', title: 'Start with Vitality', use: 'New leads', url: `${APP_URL}/join` },
   { id: 'sales', emoji: '🎯', title: '1-1 coaching sales page', use: 'Sales calls', url: 'https://vitality-coaching-page.vercel.app' },
-  { id: 'b2b', emoji: '🤝', title: 'Vitality goes B2B', use: 'Business partner calls', url: 'https://vitality-coaching-page.vercel.app/b2b' },
   { id: 'assessment', emoji: '📋', title: 'Onboarding assessment', use: 'New 1-1 clients', url: `${APP_URL}/assessment` },
   { id: 'vitality-meal-plan', emoji: '🥗', title: 'Vitality meal plan', use: 'Vitality meal plans', url: `${APP_URL}/vitality-meal-plan` },
   { id: 'ibf-meal-plan', emoji: '🛡️', title: 'IronBodyFit meal plan', use: 'IronBodyFit members', url: `${APP_URL}/ironbodyfit-meal-plans` },
   { id: 'app', emoji: '📱', title: 'App login', use: 'Client sign-in', url: `${APP_URL}/login` },
+];
+
+// Business partners (B2B), for the "Vitality B2B" section of /coach/links, in small groups.
+// Each plan has its 3 pack payment links, then its agreement.
+export type ShareLinkGroup = { title: string; note?: string; links: ShareLink[] };
+export const B2B_GROUPS: ShareLinkGroup[] = [
+  {
+    title: 'Pages',
+    links: [
+      { id: 'b2b', emoji: '🤝', title: 'Vitality goes B2B', use: 'Business partner calls', url: 'https://vitality-coaching-page.vercel.app/b2b' },
+      { id: 'b2b-body-medics', emoji: '🏥', title: 'Body Medics page', use: 'Joseph\'s private page, shows prices', url: 'https://vitality-coaching-page.vercel.app/body-medics' },
+      { id: 'b2b-body-medics-plan', emoji: '📱', title: 'Body Medics live app', use: 'Full Charge preview', url: 'https://vitality-coaching-page.vercel.app/body-medics-plan' },
+    ],
+  },
+  {
+    title: 'Coach-Led',
+    note: 'The partner sets the numbers and meals, we build the PDF plan.',
+    links: [
+      { id: 'b2b-coach-led-25', emoji: '💳', title: 'Coach-Led, 25 plans, €500', use: '€20 each', url: 'https://buy.stripe.com/14A14m7UggfefvN5Ck8k80h' },
+      { id: 'b2b-coach-led-50', emoji: '💳', title: 'Coach-Led, 50 plans, €900', use: '€18 each', url: 'https://buy.stripe.com/dRm28q4I40ggfvN3uc8k80i' },
+      { id: 'b2b-coach-led-100', emoji: '💳', title: 'Coach-Led, 100 plans, €1,600', use: '€16 each', url: 'https://buy.stripe.com/5kQfZgdeA5AAdnF1m48k80j' },
+      { id: 'b2b-coach-led-agreement', emoji: '📝', title: 'Coach-Led agreement (draft)', use: 'Fill in the blanks before sending', url: 'https://drive.google.com/file/d/1Tk4rQiJnupH3sqKFLZxb6kgIdA6hwfrJ/view' },
+    ],
+  },
+  {
+    title: 'Done For You',
+    note: 'We set the numbers and build the PDF plan.',
+    links: [
+      { id: 'b2b-done-for-you-25', emoji: '💳', title: 'Done For You, 25 plans, €750', use: '€30 each', url: 'https://buy.stripe.com/aFa4gydeA8MM0ATd4M8k80k' },
+      { id: 'b2b-done-for-you-50', emoji: '💳', title: 'Done For You, 50 plans, €1,400', use: '€28 each', url: 'https://buy.stripe.com/4gMbJ01vS4wwbfx5Ck8k80l' },
+      { id: 'b2b-done-for-you-100', emoji: '💳', title: 'Done For You, 100 plans, €2,600', use: '€26 each', url: 'https://buy.stripe.com/28E14m1vS3sscjB1m48k80m' },
+      { id: 'b2b-done-for-you-agreement', emoji: '📝', title: 'Done For You agreement (draft)', use: 'Fill in the blanks before sending', url: 'https://drive.google.com/file/d/15SRWVXhGHt0RzCjYe2hdBb3FJbPN89Ji/view' },
+    ],
+  },
+  {
+    title: 'Full Charge',
+    note: 'The app on the client\'s phone, 12 weeks per client.',
+    links: [
+      { id: 'b2b-full-charge-25', emoji: '💳', title: 'Full Charge, 25 clients, €2,225', use: '€89 each', url: 'https://buy.stripe.com/3cI00ideA2ooabte8Q8k80n' },
+      { id: 'b2b-full-charge-50', emoji: '💳', title: 'Full Charge, 50 clients, €3,950', use: '€79 each', url: 'https://buy.stripe.com/7sYfZgfmI6EEgzR3uc8k80o' },
+      { id: 'b2b-full-charge-100', emoji: '💳', title: 'Full Charge, 100 clients, €6,900', use: '€69 each', url: 'https://buy.stripe.com/28E4gy8Ykd3297pfcU8k80p' },
+      { id: 'b2b-full-charge-agreement', emoji: '📝', title: 'Full Charge agreement (draft)', use: 'Fill in the blanks before sending', url: 'https://drive.google.com/file/d/1g6bppt9ICAu4kENGGj9HYnxF3I9vBU1i/view' },
+    ],
+  },
+  {
+    title: 'Full branding',
+    note: 'Optional add-on, paid once.',
+    links: [
+      { id: 'b2b-branding-pdf', emoji: '🎨', title: 'Full branding for PDF plans, €250', use: 'With Coach-Led or Done For You', url: 'https://buy.stripe.com/28E4gy2zW3ss2J11m48k80q' },
+      { id: 'b2b-branding-full-charge', emoji: '🎨', title: 'Full branding for Full Charge, €400', use: 'With Full Charge only', url: 'https://buy.stripe.com/bJecN47Ug1kk5Vdc0I8k80r' },
+    ],
+  },
 ];
 
 // Everything for the Vitality Reinvention Programme (was Project 2027, the 12-week group programme), for its own section on /coach/links.
