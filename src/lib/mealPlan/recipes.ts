@@ -20,6 +20,8 @@ export type Recipe = {
   steps?: RecipeStep[];
   /** Search words for the stock photo, e.g. "baked salmon with potatoes and green beans" */
   photoQuery: string;
+  /** My kitchen recipes: start to plate, as the writer said, checked against the steps */
+  minutes?: number;
   /** The dish of their own this one is built on (Vitality plans), e.g. "chicken stir-fry" */
   basedOn?: string | null;
   mainProteinId: string;

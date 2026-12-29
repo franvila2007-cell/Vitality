@@ -9,6 +9,8 @@ export const num = (n: number) => n.toLocaleString('en-GB');
 export const amount = (g: number | null) => (g === null ? 'a little' : g >= 1000 ? `${Number((g / 1000).toFixed(2))} kg` : `${num(Math.round(g))} g`);
 
 const ICONS = {
+  clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 8v4.5l3 2',
+  refresh: 'M19 12a7 7 0 1 1-2.1-5M19 4v4h-4',
   tick: 'M5.5 12.5l4.3 4.3L18.5 8',
   cross: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   left: 'M14.5 6l-6 6 6 6',
@@ -21,12 +23,13 @@ const ICONS = {
 const TAB_ICONS = {
   today: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   kitchen: 'M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.5 12H5M19 12h2.5M9 7V4.5M12 7V4.5M15 7V4.5',
+  progress: 'M4 18l5-6 4 3 7-9M15 6h5v5',
   shop: 'M4 9h16l-1.4 9.2a2 2 0 0 1-2 1.8H7.4a2 2 0 0 1-2-1.8zM8.5 9l2-5M15.5 9l-2-5',
 };
 export type Tab = keyof typeof TAB_ICONS;
-const TABS: { key: Tab; label: string }[] = [{ key: 'today', label: 'Today' }, { key: 'kitchen', label: 'My kitchen' }, { key: 'shop', label: 'Shopping' }];
+const TABS: { key: Tab; label: string }[] = [{ key: 'today', label: 'Today' }, { key: 'kitchen', label: 'My kitchen' }, { key: 'shop', label: 'Shopping' }, { key: 'progress', label: 'Progress' }];
 
-/** The three parts of the page, always at the bottom of the screen. */
+/** The four parts of the page, always at the bottom of the screen. */
 export const TabBar = ({ tab, busy, onPick }: { tab: Tab; /** recipes are being written */ busy: boolean; onPick: (t: Tab) => void }) => (
   <nav className={styles.tabs} aria-label="Sections">
     <div>
@@ -56,12 +59,12 @@ export function DishName({ name }: { name: string }) {
 }
 
 /** The approved photo of a dish, or a plain fill when there is none. Fills its (positioned) parent. */
-export function Photo({ recipe, sizes, first, alt = '' }: { recipe: ClientRecipe | null; sizes: string; first?: boolean; alt?: string }) {
+export function Photo({ recipe, sizes, first, alt = '', tag }: { recipe: ClientRecipe | null; sizes: string; first?: boolean; alt?: string; /** says so on the picture when it shows a similar dish */ tag?: boolean }) {
   // If resizing the photo ever fails, show the stored file as it is.
   const [raw, setRaw] = useState(false);
   if (!recipe) return <span className={styles.out}>Eating out</span>;
   if (!recipe.photo) return <span className={`${styles.out} ${styles.noPhoto}`}><span>{recipe.name}</span></span>;
-  return <Image src={recipe.photo} alt={alt} fill draggable={false} sizes={sizes} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'auto'} unoptimized={raw} onError={() => setRaw(true)} />;
+  return <>{tag && recipe.similar && <span className={styles.similar}>Similar dish</span>}<Image src={recipe.photo} alt={alt} fill draggable={false} sizes={sizes} loading={first ? 'eager' : 'lazy'} fetchPriority={first ? 'high' : 'auto'} unoptimized={raw} onError={() => setRaw(true)} /></>;
 }
 
 /** A number that rolls to its new value. */

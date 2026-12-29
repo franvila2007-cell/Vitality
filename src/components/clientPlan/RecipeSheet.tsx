@@ -1,4 +1,5 @@
 import type { ClientRecipe } from '@/lib/clientPlan/plan';
+import { guidesFor } from '@/lib/clientPlan/howto';
 import { amount, CloseButton, DishName, Icon, num, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
 
@@ -7,17 +8,19 @@ export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose 
   /** Opened from a list, not from a day: put it on the table first */ use?: { label: string; onUse: () => void }; onCook: () => void; onClose: () => void;
 }) {
   const macros = [[num(recipe.kcal), 'kcal'], [`${recipe.protein} g`, 'protein'], [`${recipe.carbs} g`, 'carbs'], [`${recipe.fat} g`, 'fat']];
+  const guides = guidesFor(recipe);
   return (
     <Sheet label={recipe.name} onClose={onClose} className={styles.recipe}>
       <CloseButton onClick={onClose} />
       <div className={styles.recipeScroll} key={recipe.key}>
-        <div className={styles.recipePhoto}><Photo recipe={recipe} first alt={recipe.name} sizes="(min-width: 860px) 900px, 100vw" /></div>
+        <div className={styles.recipePhoto}><Photo recipe={recipe} first alt={recipe.name} sizes="(min-width: 860px) 900px, 100vw" tag /></div>
         <div className={styles.recipeBody}>
           <p className={styles.eyebrow}>{label}</p>
           <h2><DishName name={recipe.name} /></h2>
           {recipe.why && <p className={styles.why}><Icon name="heart" />{recipe.why}</p>}
           {recipe.kitchen && <p className={styles.why}><Icon name="heart" />{`From your kitchen. ${recipe.kitchen.toBuy.length ? `To buy: ${recipe.kitchen.toBuy.join(' and ')}. ` : ''}${recipe.kitchen.listed.length ? `On your shopping list: ${recipe.kitchen.listed.join(', ')}.` : recipe.kitchen.toBuy.length ? '' : 'You have everything.'}`}</p>}
           <dl className={styles.recipeMacros}>{macros.map(([v, l]) => <div key={l}><dd>{v}</dd><dt>{l}</dt></div>)}</dl>
+          {recipe.minutes !== null && <p className={styles.plateCost}><Icon name="clock" /> About {recipe.minutes} minutes, start to finish</p>}
           {cost && <p className={styles.plateCost}>{cost}</p>}
           <div className={styles.recipeCols}>
             <section>
@@ -25,10 +28,16 @@ export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose 
               <ul className={styles.ingredients}>{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams)}</b></li>)}</ul>
             </section>
             <section>
-              <h3>Method</h3>
+              <h3>How to make it</h3>
               <ol className={styles.method}>{recipe.steps.map((s, i) => <li key={i}>{s.text}</li>)}</ol>
             </section>
           </div>
+          {guides.length > 0 && (
+            <section className={styles.guides}>
+              <h3>New to cooking it?</h3>
+              {guides.map((g) => <details key={g.key}><summary>How to cook {g.title.toLowerCase()}</summary><ol className={styles.method}>{g.steps.map((s) => <li key={s}>{s}</li>)}</ol><p><b>It’s ready when:</b> {g.ready}</p></details>)}
+            </section>
+          )}
           {recipe.kitchen && <p className={styles.note}>Written by AI from the foods you ticked, then checked against your food rules. If you have an allergy, always read the packet too.</p>}
         </div>
       </div>

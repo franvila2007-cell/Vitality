@@ -4,9 +4,9 @@
 type Row = Record<string, unknown>;
 export type FakeDb = Record<string, Row[]>;
 
-const KEYS: Record<string, string[]> = { meal_plan_links: ['id'], meal_plan_client_meals: ['link_id', 'day', 'slot'], meal_plans: ['id'], meal_plan_requests: ['id'], profiles: ['id'], meal_plan_kitchen_runs: ['id'], meal_plan_shopping: ['link_id', 'week', 'ingredient_id'], shops: ['id'], shop_products: ['shop_id', 'ingredient_id', 'name'], shop_branches: ['id'], food_costs: ['ingredient_id'] };
+const KEYS: Record<string, string[]> = { meal_plan_links: ['id'], meal_plan_client_meals: ['link_id', 'day', 'slot'], meal_plans: ['id'], meal_plan_requests: ['id'], profiles: ['id'], meal_plan_kitchen_runs: ['id'], meal_plan_shopping: ['link_id', 'week', 'ingredient_id'], meal_plan_progress: ['link_id', 'day'], shops: ['id'], shop_products: ['shop_id', 'ingredient_id', 'name'], shop_branches: ['id'], food_costs: ['ingredient_id'] };
 const DEFAULTS: Record<string, () => Row> = {
-  meal_plan_links: () => ({ id: crypto.randomUUID(), enabled: true, training: null, first_opened_at: null, last_opened_at: null, kitchen: {}, shop_id: null, town: null, budget: null, budget_euro: null, cooking: null, brands: {} }),
+  meal_plan_links: () => ({ id: crypto.randomUUID(), enabled: true, training: null, first_opened_at: null, last_opened_at: null, kitchen: {}, shop_id: null, town: null, budget: null, budget_euro: null, cooking: null, brands: {}, cook_time: null, goal_kg: null }),
   meal_plan_kitchen_runs: () => ({ status: 'making', recipes: [], photos: {}, usage: [], asked: {}, created_at: new Date().toISOString() }),
   meal_plan_shopping: () => ({ bought: true }),
   shops: () => ({ live: false, kind: 'supermarket', status: 'not_asked', website: null, online_shop: null, contact_email: null, contact_phone: null, contact_note: null }),

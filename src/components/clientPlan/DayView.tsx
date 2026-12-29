@@ -93,8 +93,9 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
           {recipe?.why && <p className={styles.why}><Icon name="heart" />{recipe.why}</p>}
           <h1 aria-live="polite">{recipe ? <DishName name={recipe.name} /> : <>Eating out. <em>Enjoy it.</em></>}</h1>
           {recipe
-            ? <p>{num(recipe.kcal)} kcal, {recipe.protein} g protein <button className={styles.link} onClick={() => act.open({ type: 'recipe', day: date, slot })}>See the recipe</button></p>
+            ? <p>{recipe.minutes !== null && `About ${recipe.minutes} min, `}{num(recipe.kcal)} kcal, {recipe.protein} g protein <button className={styles.link} onClick={() => act.open({ type: 'recipe', day: date, slot })}>See the recipe</button></p>
             : <p>We keep about {num(kcal)} kcal for it. Choose a main with protein and vegetables that fits your food rules, and ask for sauces on the side.</p>}
+          {recipe?.similar && <p className={styles.note}>The photo shows a similar dish.</p>}
           <div className={styles.acts}>
             {recipe && !meal.eaten && date >= plan.today && <button className={styles.primary} onClick={() => act.open({ type: 'cook', day: date, slot, step: 0 })}>Start cooking<Icon name="arrow" /></button>}
             {canEat && (meal.eaten
@@ -106,7 +107,7 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
             ? <p className={styles.fresh} role="status">Writing 4 new {slot} options. It takes a minute or two.</p>
             : ready.length > 0 && !ready.some((r) => r.key === meal.choice)
               ? <p className={styles.fresh}><button className={styles.link} onClick={act.toKitchen}>See your {ready.length} new {slot} {ready.length === 1 ? 'option' : 'options'}</button></p>
-              : kitchen.left > 0 && <p className={styles.fresh}>Not for you? <button className={styles.link} onClick={() => act.fresh(slot)}>Make 4 new ones</button></p>)}
+              : kitchen.left > 0 && <button className={styles.refresh} onClick={() => act.fresh(slot)}><Icon name="refresh" />Show me something else</button>)}
           </>)}
         </section>
 

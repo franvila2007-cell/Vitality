@@ -1,7 +1,7 @@
 // One press of "Make my recipes" on the client's plan page: starting it, doing
 // the work after the page has had its answer, and reading the results back.
 // Server-only.
-import { cookingFromForm, isCooking, type Cooking } from '@/lib/mealPlan/cooking';
+import { cookingFromForm, isCooking, type Cooking, type CookTime } from '@/lib/mealPlan/cooking';
 import { kitchenIngredients } from '@/lib/mealPlan/intake';
 import { kitchenRecipes } from '@/lib/mealPlan/kitchen';
 import { isProtein } from '@/lib/mealPlan/kitchenFoods';
@@ -16,8 +16,8 @@ import { PlanSaveError } from './errors';
 import { foodKey } from './foods';
 import { KITCHEN_MIN_FOODS, type ClientPlan } from './plan';
 import { foodBands, pricesFor } from './shops';
-import { maltaToday } from './week';
-import { RUN_LIMIT_MS, type KitchenRun, type SavedKitchen } from './view';
+import { maltaToday, plusDays } from './week';
+import { RUN_LIMIT_MS, type KitchenRun, type SavedKitchen, type SavedPhotos } from './view';
 
 type Admin = ReturnType<typeof createAdminClient>;
 /** Kitchen recipes stay on the page this long. */
@@ -35,7 +35,7 @@ const failRun = async (admin: Admin, id: string) => {
   if (error) throw error;
 };
 
-type Asked = { cooking?: Cooking; buying?: string[]; turnedDown?: string[] };
+type Asked = { cooking?: Cooking; time?: CookTime; buying?: string[]; turnedDown?: string[] };
 
 /** Books a run for each meal; the recipes are written by makeKitchenRecipes. */
 export async function startKitchen(admin: Admin, open: { linkId: string; planId: string; plan: ClientPlan }, slots: MealSlot[]): Promise<string[]> {
@@ -55,7 +55,7 @@ export async function startKitchen(admin: Admin, open: { linkId: string; planId:
   const onADay = new Set(plan.days.flatMap((d) => d.meals.map((m) => m.choice)));
   const rows = slots.map((slot) => ({
     id: crypto.randomUUID(), link_id: linkId, plan_id: planId, slot,
-    asked: { cooking: kitchen.cooking, buying, turnedDown: plan.recipes.filter((r) => r.slot === slot && r.kitchen?.latest && !onADay.has(r.key)).map((r) => r.name) } satisfies Asked,
+    asked: { cooking: kitchen.cooking, time: kitchen.time, buying, turnedDown: plan.recipes.filter((r) => r.slot === slot && r.kitchen?.latest && !onADay.has(r.key)).map((r) => r.name) } satisfies Asked,
   }));
   const { error } = await admin.from('meal_plan_kitchen_runs').insert(rows);
   // The database allows one unfinished run per meal: a double tap lands here.
@@ -70,11 +70,12 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
   try {
     const { data: run, error } = await admin.from('meal_plan_kitchen_runs').select('id, link_id, plan_id, slot, asked').eq('id', runId).single();
     if (error) throw error;
-    const [link, plan, before, bands] = await Promise.all([
+    const [link, plan, before, bands, felt] = await Promise.all([
       admin.from('meal_plan_links').select('kitchen, budget, budget_euro, cooking, shop_id, brands').eq('id', run.link_id).single(),
       admin.from('meal_plans').select('state').eq('id', run.plan_id).single(),
       kitchenRuns(admin, run.link_id),
       foodBands(admin),
+      admin.from('meal_plan_progress').select('hunger').eq('link_id', run.link_id).gte('day', plusDays(maltaToday(), -10)).order('day', { ascending: false }).limit(1),
     ]);
     if (link.error) throw link.error;
     if (plan.error) throw plan.error;
@@ -90,6 +91,7 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
     const mayHave = new Set(kitchenIngredients(intake.rules).map((i) => i.id));
     const buying = (asked.buying ?? []).filter((id) => mayHave.has(id) && !home.includes(id));
     const cooking = asked.cooking ?? (isCooking(link.data.cooking) ? link.data.cooking : cookingFromForm(intake.personal?.brief ?? [], intake.cookingTime));
+    const hunger = felt.data?.[0]?.hunger;
     // Real prices only: with none, budget works from what foods usually cost.
     const shops = await pricesFor(admin, [...mayHave], maltaToday(), link.data.brands);
     const shop = shops.find((s) => s.id === link.data.shop_id) ?? shops[0];
@@ -101,22 +103,21 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
       most: link.data.budget_euro ? Math.round(((link.data.budget_euro * 100) / 7) * (meal.kcal / dayKcal)) : null,
     };
     const made = [...home, ...buying].some(isProtein)
-      ? await write({ intake, meal, have: home, love: ids(love), budget, cooking, buying, turnedDown: asked.turnedDown, prices, avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
+      ? await write({ intake, meal, have: home, love: ids(love), budget, cooking, time: asked.time, hunger: hunger === 'hungry' || hunger === 'full' ? hunger : null, buying, turnedDown: asked.turnedDown, prices, avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
       : { recipes: [], usage: [] };
 
     const usage: ClaudeUsage[] = made.usage;
-    const save = async (values: { status?: string; photos?: Record<string, string | null> }) => {
+    const save = async (values: { status?: string; photos?: SavedPhotos }) => {
       const { error: saveError } = await admin.from('meal_plan_kitchen_runs').update({ ...values, recipes: made.recipes as never, usage: usage as never }).eq('id', runId);
       if (saveError) throw saveError;
     };
     await save({ status: made.recipes.length ? 'done' : 'failed' });
 
-    const photos: Record<string, string | null> = {};
+    const photos: SavedPhotos = {};
     for (const r of made.recipes) {
       if (Date.now() > deadline - 60_000) break;
-      // No coach looks at these photos first, so only one that clearly is this dish will do.
       const found = await photo(admin, run.plan_id, r, intake.rules, usage, true).catch(() => null);
-      photos[r.name] = found?.photo && !found.photo.match ? found.photo.url : null;
+      photos[r.name] = found?.photo ? (found.photo.match ? { url: found.photo.url, similar: true } : found.photo.url) : null;
       await save({ photos });
     }
   } catch (err) {

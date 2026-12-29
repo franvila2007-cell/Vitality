@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { COOKING, COOKING_LEVELS } from '@/lib/mealPlan/cooking';
+import { COOK_TIMES, COOKING, COOKING_LEVELS, TIME } from '@/lib/mealPlan/cooking';
 import { euro, plateCost } from '@/lib/clientPlan/shopping';
 import { canMake, GROUPS, KITCHEN_MIN_FOODS, type ClientMeal, type ClientPlan, type ClientRecipe } from '@/lib/clientPlan/plan';
 import { plusDays, shortDate } from '@/lib/clientPlan/week';
+import MealPrep from './MealPrep';
 import { Icon, num, Photo } from './parts';
 import type { PlanActions } from './PlanApp';
 import styles from './plan.module.css';
@@ -11,9 +12,9 @@ const GROUP_KEYS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
 
 const Card = ({ recipe: r, cost, onOpen }: { recipe: ClientRecipe; cost: number | null; onOpen: () => void }) => (
   <button className={styles.dishCard} onClick={onOpen}>
-    <span><Photo recipe={r} sizes="(min-width: 600px) 340px, 88vw" /></span>
+    <span><Photo recipe={r} sizes="(min-width: 600px) 340px, 88vw" tag /></span>
     <strong>{r.name}</strong>
-    <small>{num(r.kcal)} kcal, {r.protein} g protein{cost !== null && `, about ${euro(cost)}`}</small>
+    <small>{r.minutes !== null && `About ${r.minutes} min, `}{num(r.kcal)} kcal, {r.protein} g protein{cost !== null && `, about ${euro(cost)}`}</small>
     <small data-buy={r.kitchen!.toBuy.length > 0}>{r.kitchen!.toBuy.length ? `To buy: ${r.kitchen!.toBuy.join(' and ')}` : r.kitchen!.listed.length ? 'At home or on your shopping list' : 'You have everything'}</small>
   </button>
 );
@@ -22,6 +23,7 @@ const Card = ({ recipe: r, cost, onOpen }: { recipe: ClientRecipe; cost: number 
 export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** the meal on the table now */ first: ClientMeal['slot']; act: PlanActions }) {
   const { kitchen } = plan;
   const [slot, setSlot] = useState<ClientMeal['slot'] | 'every'>(first);
+  const [prep, setPrep] = useState(false);
   const [more, setMore] = useState<string[]>([]);
   const shop = plan.shops.find((s) => s.id === plan.shopId) ?? null;
   const made = plan.recipes.filter((r) => r.kitchen);
@@ -47,6 +49,10 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
 
   return (
     <div className={styles.section}>
+      <div className={styles.choose} role="group" aria-label="My kitchen">
+        <button aria-pressed={!prep} onClick={() => setPrep(false)}>My recipes</button><button aria-pressed={prep} onClick={() => setPrep(true)}>Meal prep</button>
+      </div>
+      {prep ? <MealPrep plan={plan} act={act} /> : (<>
       <p className={styles.eyebrow}>My kitchen</p>
       <h1>What’s always <em>at home?</em></h1>
       <p className={styles.lead}>Tick what you usually have. We’ll write four healthy options for each meal from it and your shopping list, to fit your plan{plan.area.budget === 'low' || plan.area.budget === 'medium' ? ' and your budget' : ''}.</p>
@@ -62,7 +68,7 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
               : <>
                   <div>{options.map(card)}</div>
                   {kitchen.failed.includes(m) && <p role="status" className={styles.hint}>We couldn’t write good new ones this time. These are your last options.</p>}
-                  {canMake(kitchen) && kitchen.left > 0 && <p className={styles.fresh}>Not for you? <button className={styles.link} onClick={() => act.make(m)}>Make 4 new ones</button></p>}
+                  {canMake(kitchen) && kitchen.left > 0 && <button className={styles.refresh} onClick={() => act.fresh(m)}><Icon name="refresh" />Refresh {m}</button>}
                 </>}
           </section>
         );
@@ -80,6 +86,11 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
           {COOKING_LEVELS.map((l) => <button key={l} aria-pressed={kitchen.cooking === l} onClick={() => act.cooking(l)}>{COOKING[l].label}</button>)}
         </div>
         <p aria-live="polite">{COOKING[kitchen.cooking].about}</p>
+        <h3 id="cooking-time">How long do you have?</h3>
+        <div role="group" aria-labelledby="cooking-time" data-time>
+          {COOK_TIMES.map((t) => <button key={t} aria-pressed={kitchen.time === t} onClick={() => act.time(kitchen.time === t ? 'any' : t)}>{TIME[t].label}</button>)}
+        </div>
+        <p aria-live="polite">{kitchen.time === 'any' ? 'Any time. Pick one to keep your cooking to it.' : 'Chopping included. Tap again for any time.'}</p>
       </section>
 
       <p className={styles.legend}>
@@ -136,11 +147,12 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
                 : kitchen.left < asks ? 'You have a few new recipes left today. Pick one meal.'
                 : !enough ? `Pick ${KITCHEN_MIN_FOODS - kitchen.have.length} more to start.`
                 : !canMake(kitchen) ? 'Add something with protein, like eggs, fish, meat or beans.'
-                : `${kitchen.have.length} foods at home, ${COOKING[kitchen.cooking].label.toLowerCase()} cooking`}
+                : `${kitchen.have.length} foods at home, ${COOKING[kitchen.cooking].label.toLowerCase()} cooking${kitchen.time === 'any' ? '' : `, ${TIME[kitchen.time].label}`}`}
             </p>
           </>
         )}
       </div>
+      </>)}
     </div>
   );
 }

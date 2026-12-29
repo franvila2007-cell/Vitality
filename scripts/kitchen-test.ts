@@ -94,7 +94,7 @@ async function main() {
 
   // ── the client's page ───────────────────────────────────────────────────
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [],
     shops: [{ id: 'a', name: 'Test A', live: true }, { id: 'b', name: 'Test B', live: false }], shop_products: [], shop_branches: [], food_costs: [],
     meal_plan_requests: [{ id: 'r1', source: 'vitality' }, { id: 'r2', source: 'vitality' }],
     meal_plans: [{ id: 'p1', request_id: 'r1', version: 1, status: 'ready', approved_at: 'x', state: plan(r0) }, { id: 'p2', request_id: 'r2', version: 1, status: 'ready', approved_at: 'x', state: plan(rules()) }],
@@ -132,7 +132,7 @@ async function main() {
   const onList = (await open()).plan.recipes.find((r) => r.kitchen)!.kitchen!;
   check('foods on the shopping list are not called extra shopping', onList.toBuy.length === 0 && onList.listed.join() === 'carrots', onList);
   runRow.asked = was;
-  check('only a photo that clearly is the dish is used', !!mine[0].photo && mine[1].photo === null);
+  check('a photo of a similar dish is used and says so', !!mine[0].photo && !mine[0].similar && !!mine[1].photo && mine[1].similar);
   check('the week itself doesn’t change by itself', p.days.every((d) => d.meals.every((m) => !p.recipes.find((r) => r.key === m.choice)?.kitchen)));
   const tomorrow = plusDays(p.today, 1);
   await say({ action: 'swap', day: tomorrow, slot: meal.slot, choice: mine[0].key });

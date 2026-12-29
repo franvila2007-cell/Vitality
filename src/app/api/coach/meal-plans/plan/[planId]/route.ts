@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { approvePlan, choosePhoto, editRecipeText, loadPlan, redoPlan, refindPhotos, ReviewError, swapRecipe, unapprovePlan, uploadPhoto } from '@/lib/mealPlan/review';
 import type { PhotoOption } from '@/lib/mealPlan/photos';
 import { hasClientPage } from '@/lib/mealPlan/brands';
+import { updatePortions } from '@/lib/clientPlan/adjust';
 import { turnLinkOff, turnLinkOn } from '@/lib/clientPlan/server';
 import { kickWorker } from '@/lib/mealPlan/worker';
 
@@ -12,7 +13,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 300;
 
 // Coach-only actions from the meal-plan review screen.
-// JSON body: { action: 'approve' | 'unapprove' | 'redo' | 'refind' | 'photo' | 'recipe' | 'text' | 'link_on' | 'link_off', recipe?, option?, name?, method? }
+// JSON body: { action: 'approve' | 'unapprove' | 'redo' | 'refind' | 'photo' | 'recipe' | 'text' | 'link_on' | 'link_off' | 'portions', recipe?, option?, name?, method? }
 // Multipart body (photo upload): recipe, file.
 export async function POST(req: Request, { params }: { params: Promise<{ planId: string }> }) {
   const { planId } = await params;
@@ -33,7 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
       const issues = await uploadPhoto(admin, planId, recipe, file);
       return NextResponse.json({ ok: true, issues });
     }
-    const body = (await req.json().catch(() => ({}))) as { action?: string; recipe?: string; option?: PhotoOption; name?: string; method?: string };
+    const body = (await req.json().catch(() => ({}))) as { action?: string; recipe?: string; option?: PhotoOption; name?: string; method?: string; kcal?: number };
     switch (body.action) {
       case 'approve': await approvePlan(admin, planId, user.id, appUrl); return NextResponse.json({ ok: true });
       case 'refind': return NextResponse.json({ ok: true, issues: await refindPhotos(admin, planId) });
@@ -52,6 +53,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ planId:
         else await turnLinkOn(admin, plan.request_id);
         return NextResponse.json({ ok: true });
       }
+      case 'portions': await updatePortions(admin, planId, Number(body.kcal)); return NextResponse.json({ ok: true });
       case 'photo':
         if (!body.recipe || !body.option) break;
         return NextResponse.json({ ok: true, issues: await choosePhoto(admin, planId, body.recipe, body.option) });

@@ -5,7 +5,8 @@
 // the plate. Server-only.
 import { kitchenIngredients, type Intake } from './intake';
 import { askClaude, type ClaudeUsage } from './claude';
-import { COOKING, cookingProblems, type Cooking } from './cooking';
+import { z } from 'zod/v4';
+import { COOKING, cookingProblems, inTime, TIME, type Cooking, type CookTime } from './cooking';
 import { ALWAYS_HOME } from './kitchenFoods';
 import { INGREDIENT_BY_ID } from './nutrition';
 import { personalBrief, recipeSchema, systemFor, toRecipe, type Recipe } from './recipes';
@@ -13,6 +14,7 @@ import type { MealTarget } from './targets';
 import { foodRuleIssues, qualityIssues } from './validate';
 
 export const KITCHEN_RECIPES = 4;
+const METHOD_MAX = 750;
 /** Foods a recipe may add that they don't have. Never its main protein. */
 export const MAX_TO_BUY = 2;
 export type KitchenAsk = {
@@ -25,6 +27,10 @@ export type KitchenAsk = {
   budget?: { level: 'low' | 'medium'; costly: string[] };
   /** how much they like to cook */
   cooking: Cooking;
+  /** how long they have, start to plate */
+  time?: CookTime;
+  /** how full their meals have left them, from their last check-in */
+  hunger?: 'hungry' | 'full' | null;
   /** on their shopping list already, so as good as at home */
   buying?: string[];
   /** the last options, when they asked for new ones */
@@ -37,10 +43,11 @@ export const toBuy = (r: Pick<Recipe, 'fit'>, have: string[]) =>
   r.fit.items.map((i) => i.ingredientId).filter((id) => !have.includes(id) && !ALWAYS_HOME.includes(id));
 
 /** Why a recipe can't be used, or an empty list. */
-export function kitchenProblems(r: Recipe, { intake, meal, have, budget, cooking, buying = [] }: Pick<KitchenAsk, 'intake' | 'meal' | 'have' | 'budget' | 'cooking' | 'buying'>): string[] {
+export function kitchenProblems(r: Recipe, { intake, meal, have, budget, cooking, buying = [], time }: Pick<KitchenAsk, 'intake' | 'meal' | 'have' | 'budget' | 'cooking' | 'buying' | 'time'>): string[] {
   const allowed = new Set(kitchenIngredients(intake.rules).map((i) => i.id));
-  const problems = [...foodRuleIssues(r, intake.rules, allowed), ...qualityIssues(r, meal)].map((i) => i.message);
-  problems.push(...cookingProblems(r, cooking));
+  // These steps teach a beginner, so they may run longer than a plan's short method.
+  const problems = [...foodRuleIssues(r, intake.rules, allowed), ...qualityIssues(r, meal)].map((i) => i.message).filter((m) => r.method.length > METHOD_MAX || !m.endsWith('needs a short method.'));
+  problems.push(...cookingProblems(r, cooking, time));
   const extra = toBuy(r, [...have, ...buying]);
   if (extra.length > MAX_TO_BUY) problems.push(`"${r.name}" needs ${extra.length} foods they don't have (${extra.join(', ')}); the most is ${MAX_TO_BUY}.`);
   const dear = budget ? extra.filter((id) => budget.costly.includes(id)) : [];
@@ -66,8 +73,11 @@ function plateCents(r: Pick<Recipe, 'fit'>, perGram: Record<string, number>): nu
 }
 
 /** The exact words sent to the model. Exported so they can be tested without calling it. */
-export function kitchenPrompt({ intake, meal, have, love, avoid, budget, cooking, buying = [], turnedDown = [], prices }: KitchenAsk) {
-  const foods = kitchenIngredients(intake.rules);
+export function kitchenPrompt({ intake, meal, love, avoid, budget, cooking, turnedDown = [], prices, time = 'any', hunger, ...ask }: KitchenAsk) {
+  // What takes too long to cook isn't offered at all.
+  const quickEnough = (id: string) => inTime(id, time);
+  const [have, buying] = [ask.have.filter(quickEnough), (ask.buying ?? []).filter(quickEnough)];
+  const foods = kitchenIngredients(intake.rules).filter((i) => quickEnough(i.id));
   const price = (id: string) => (prices?.perGram[id] ? `, €${(prices.perGram[id] * 10).toFixed(2)} a kg` : '');
   const line = (id: string) => { const i = INGREDIENT_BY_ID.get(id)!; return `${i.id}: ${i.name} (${i.category}, ${i.state}, ${i.minG}–${i.maxG} g${price(id)})`; };
   const others = foods.filter((i) => !have.includes(i.id) && !buying.includes(i.id) && !ALWAYS_HOME.includes(i.id));
@@ -77,7 +87,11 @@ export function kitchenPrompt({ intake, meal, have, love, avoid, budget, cooking
     `This client has told us which foods they always have at home. Write ${KITCHEN_RECIPES + 2} ${meal.slot} recipes they can cook from that kitchen tonight, each about ${meal.kcal} kcal and ${meal.protein} g protein.`,
     '',
     'How this differs from writing a full plan:',
-    `- How much they like to cook: ${COOKING[cooking].write} Every recipe: at most ${COOKING[cooking].foods} main foods (seasoning, sauces and cooking fat don't count), ${COOKING[cooking].steps} steps and ${COOKING[cooking].minutes} minutes in total. This replaces anything else said about how many steps to write.`,
+    `- How much they like to cook: ${COOKING[cooking].write} Every recipe: at most ${COOKING[cooking].foods} main foods (seasoning, sauces and cooking fat don't count), ${COOKING[cooking].steps} steps${time === 'any' ? ` and ${COOKING[cooking].minutes} minutes in total` : ''}. This replaces anything else said about how many steps to write.`,
+    ...(time === 'any' ? [] : [`- They have ${TIME[time].label}, from starting to a finished plate. Choose dishes that truly fit that: every recipe takes ${TIME[time].from} to ${TIME[time].to} minutes in total, chopping included.${time === 'quick' ? ' Think no-cook plates, eggs, thin strips in a hot pan, tinned beans and fish, couscous, bread and salads. Meat, poultry and fish must still be cooked right through.' : time === 'hour' ? ' Use the time for flavour: roasting, slow browning, a proper sauce.' : ''}`]),
+    '- total_minutes is an honest total for a home cook, from starting to a finished plate, chopping and heating the pan or oven included. Things that cook side by side count once.',
+    '- Write each step so a beginner can follow it: what to do, how hot, and how to see it is ready ("until the juices run clear", "until it flakes"). All steps together stay under 650 characters; this replaces the shorter limit.',
+    ...(hunger === 'hungry' ? ['- Their meals have left them hungry lately. Same calories and protein, but bigger plates: more vegetables, more fibre, beans or potatoes where they suit, less cooking fat.'] : hunger === 'full' ? ['- Their meals have felt too big lately. Same calories and protein on a smaller plate: fewer bulky vegetables (still 80 g or more at lunch and dinner), nothing heavy.'] : []),
     '- Cook from what they have. Every main protein and main carbohydrate must come from the "At home" or "On their shopping list" foods.',
     '- Healthy above all: real food, good protein, and at least 80 g of vegetables or fruit in every lunch and dinner. Breakfast gets fruit or vegetables where they suit it.',
     `- A recipe may add at most ${MAX_TO_BUY} foods from the "Could buy" list, and only when they truly lift the dish. Most recipes should add none.`,
@@ -104,7 +118,9 @@ export function kitchenPrompt({ intake, meal, have, love, avoid, budget, cooking
   ].join('\n');
   // Costly foods stay in the schema: using one drops that recipe in kitchenProblems, not the whole answer.
   const ids = [...have, ...buying, ...ALWAYS_HOME, ...others.map((i) => i.id)] as [string, ...string[]];
-  return { system: systemFor({ personal }), prompt, schema: recipeSchema(ids, [meal.slot], personal) };
+  const base = recipeSchema(ids, [meal.slot], personal);
+  const schema = z.object({ recipes: z.array(base.shape.recipes.element.extend({ total_minutes: z.number().int() })) });
+  return { system: systemFor({ personal }), prompt, schema };
 }
 
 /** Four options when they pass every check, never one that doesn't. Tries once more, saying what was wrong, when some are missing. */
@@ -128,7 +144,7 @@ export async function kitchenRecipes(ask: KitchenAsk, write: typeof askClaude = 
     usage.push(answer.usage);
     problems = [];
     for (const p of answer.data.recipes) {
-      const r = toRecipe(p, ask.meal);
+      const r: Recipe = { ...toRecipe(p, ask.meal), ...(p.total_minutes > 0 ? { minutes: p.total_minutes } : {}) };
       const wrong = kitchenProblems(r, ask);
       const over = tooDear(r, ask.prices);
       const twice = [...ask.avoid, ...[...good, ...dear].map((x) => x.name)].some((n) => n.toLowerCase() === r.name.toLowerCase());

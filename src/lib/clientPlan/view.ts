@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import type { PlanState } from '@/lib/mealPlan/pipeline';
 import type { Recipe } from '@/lib/mealPlan/recipes';
 import { kitchenIngredients } from '@/lib/mealPlan/intake';
-import { cookingFromForm, isCooking } from '@/lib/mealPlan/cooking';
+import { cookingFromForm, isCookTime, isCooking, timeFromForm } from '@/lib/mealPlan/cooking';
 import { toBuy } from '@/lib/mealPlan/kitchen';
 import { INGREDIENT_BY_ID } from '@/lib/mealPlan/nutrition';
 import { stepsOf } from '@/lib/mealPlan/steps';
@@ -21,6 +21,8 @@ export type SavedMeal = { day: string; slot: string; choice: string | null; choi
 
 /** One press of "Make my recipes" */
 export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; asked?: unknown; created_at: string };
+/** A photo of this very dish, one of a similar dish, or null when none was found. */
+export type SavedPhotos = Record<string, string | { url: string; similar: true } | null>;
 export type SavedArea = { town: string | null; budget: string | null; budget_euro: number | null };
 export type SavedKitchen = { have?: string[]; love?: string[]; updated?: string };
 
@@ -54,7 +56,7 @@ export function runsLeft(runs: { created_at: string }[], now: number): number {
   return Math.max(0, Math.min(RUNS_A_DAY - since(86_400_000), RUNS_A_WEEK - since(7 * 86_400_000)));
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; cooking?: string | null; bands?: Bands }): ClientPlan {
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; cooking?: string | null; time?: string | null; bands?: Bands }): ClientPlan {
   const { state, today, bands = allBands() } = p;
   const keys = recipeKeys(state.recipes!);
   // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
@@ -75,11 +77,11 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   for (const r of state.recipes!) new Set(likedIn(r, liked).map((id) => (id === r.mainProteinId ? `3${nameOf(id)}` : `1${nameOf(id)}`))).forEach((x) => uses.set(x.slice(1), (uses.get(x.slice(1)) ?? 0) + Number(x[0])));
   const likes = [...uses].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name);
 
-  const view = (r: Recipe, key: string, photo: string | null, extra: Pick<ClientRecipe, 'why' | 'kitchen'>): ClientRecipe => {
+  const view = (r: Recipe, key: string, photo: Pick<ClientRecipe, 'photo' | 'similar'>, extra: Pick<ClientRecipe, 'why' | 'kitchen'>): ClientRecipe => {
     const d = r.fit.nutrition.display;
     return {
       key, slot: r.slot, name: r.name,
-      photo, ...extra,
+      ...photo, minutes: r.minutes ?? null, ...extra,
       kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat,
       ingredients: r.fit.nutrition.items.map((it) => {
         const ing = INGREDIENT_BY_ID.get(it.ingredientId)!;
@@ -88,7 +90,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       steps: stepsOf(r),
     };
   };
-  const recipes = state.recipes!.map((r, i) => view(r, keys[i], state.photos?.[r.name]?.url ?? null, { why: why(r), kitchen: null }));
+  const recipes = state.recipes!.map((r, i) => view(r, keys[i], { photo: state.photos?.[r.name]?.url ?? null, similar: false }, { why: why(r), kitchen: null }));
 
   // ── my kitchen ──────────────────────────────────────────────────────────
   const mine = kitchenIngredients(state.intake!.rules);
@@ -107,16 +109,26 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   // The last try for each meal, and the last one that worked.
   const last = slotNames.size ? [...slotNames].flatMap((s) => runs.find((r) => r.slot === s) ?? []) : [];
   const newest = new Set([...slotNames].flatMap((s) => runs.find((r) => r.slot === s && r.status === 'done')?.id ?? []));
+  // No photo of its own: one from their approved plan with the same main food, breakfast for breakfast. Never the same one twice for a meal.
+  const shown = new Set<string>();
+  const alike = (r: Recipe): string | null => {
+    const fits = state.recipes!.filter((x) => x.mainProteinId === r.mainProteinId && (x.slot === 'breakfast') === (r.slot === 'breakfast'))
+      .sort((a, b) => Number(b.mainCarbId === r.mainCarbId) - Number(a.mainCarbId === r.mainCarbId));
+    return fits.map((x) => state.photos?.[x.name]?.url).find((url) => url && !shown.has(`${r.slot}|${url}`)) ?? null;
+  };
   const theirs = new Set(recipes.map((r) => r.key));
   for (const run of runs) {
     const list = (run.recipes ?? []) as Recipe[];
-    const photos = (run.photos ?? {}) as Record<string, string | null>;
+    const photos = (run.photos ?? {}) as SavedPhotos;
     recipeKeys(list).forEach((key, i) => {
       const r = list[i];
       // Checked when it was written; the food rules are checked once more here, every time.
       if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
       theirs.add(key);
-      recipes.push(view(r, key, photos[r.name] ?? null, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), ...missing(r, (run.asked as { buying?: string[] } | null)?.buying ?? []), latest: newest.has(run.id) } }));
+      const own = photos[r.name];
+      const photo = typeof own === 'string' ? { photo: own, similar: false } : { photo: own?.url ?? alike(r), similar: true };
+      if (photo.photo) shown.add(`${r.slot}|${photo.photo}`);
+      recipes.push(view(r, key, photo.photo ? photo : { photo: null, similar: false }, { why: null, kitchen: { made: maltaToday(new Date(run.created_at)), ...missing(r, (run.asked as { buying?: string[] } | null)?.buying ?? []), latest: newest.has(run.id), looking: own === undefined } }));
     });
   }
 
@@ -149,6 +161,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       making,
       failed: last.filter((r) => r.status !== 'done' && !making.includes(r.slot as ClientMeal['slot']) && Date.parse(r.created_at) > now - 3_600_000).map((r) => r.slot as ClientMeal['slot']),
       cooking: isCooking(p.cooking) ? p.cooking : cookingFromForm(personal?.brief ?? [], state.intake!.cookingTime ?? ''),
+      time: isCookTime(p.time) ? p.time : timeFromForm(state.intake!.cookingTime ?? ''),
       left: runsLeft(runs, now),
     },
     area: {
@@ -157,5 +170,6 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       euro: isLevel(p.area?.budget) ? p.area.budget_euro : null,
     },
     shops: [], shopId: null, bought: [],
+    progress: { checkins: [], goalKg: null, weight: false, meals: 0, charged: 0, fullDays: 0, portions: null },
   };
 }

@@ -32,6 +32,8 @@ export type PlanState = {
   /** Per recipe name: other photos the coach can swap in on the review screen */
   photoOptions?: Record<string, PhotoOption[]>;
   usage?: ClaudeUsage[];
+  /** Vitality plans: each time the coach updated the portions for a new weight */
+  adjusted?: { day: string; fromKg: number; toKg: number; fromKcal: number; toKcal: number }[];
 };
 
 /** Database access for the stages that need it (photos). Absent in the dry-run script. */

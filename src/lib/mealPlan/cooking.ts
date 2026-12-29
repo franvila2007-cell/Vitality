@@ -15,6 +15,21 @@ export type Cooking = keyof typeof COOKING;
 export const COOKING_LEVELS = Object.keys(COOKING) as Cooking[];
 export const isCooking = (v: unknown): v is Cooking => typeof v === 'string' && Object.hasOwn(COOKING, v);
 
+// How long they have, start to plate. Every kitchen recipe says its own total, and code keeps it inside what they picked.
+export const TIME = {
+  quick: { label: '5–10 min', about: 'Something fast.', from: 5, to: 10 },
+  half: { label: '20–30 min', about: 'A normal evening.', from: 15, to: 30 },
+  hour: { label: '45 min–1 hr', about: 'Time to enjoy it.', from: 40, to: 60 },
+} as const;
+export type CookTime = keyof typeof TIME | 'any';
+export const COOK_TIMES = ['quick', 'half', 'hour'] as const;
+export const isCookTime = (v: unknown): v is CookTime => v === 'any' || (typeof v === 'string' && Object.hasOwn(TIME, v));
+/** What the form already tells us, until they pick one on their page. */
+export const timeFromForm = (cookingTime: string): CookTime => (/under 15/i.test(cookingTime) ? 'quick' : /15.30/.test(cookingTime) ? 'half' : 'any');
+/** Can't be cooked from raw in ten minutes. */
+const SLOW = new Set(['potatoes', 'sweet_potato', 'white_rice', 'brown_rice', 'pasta', 'wholewheat_pasta', 'quinoa', 'bulgur', 'red_lentils', 'chicken_drumstick', 'pork_loin_chop', 'pork_tenderloin', 'lamb_leg', 'rabbit', 'octopus', 'beetroot', 'butternut_squash', 'pumpkin', 'kohlrabi', 'artichokes', 'aubergine', 'cauliflower']);
+export const inTime = (id: string, time: CookTime) => time !== 'quick' || !SLOW.has(id);
+
 /** The foods that make the dish: seasoning, sauces and the fat it's cooked in don't count. */
 const COOKED_IN = ['butter', 'ghee', 'beef_tallow'];
 export const mainFoods = (r: Pick<Recipe, 'fit'>) => r.fit.items.filter((i) => {
@@ -23,13 +38,23 @@ export const mainFoods = (r: Pick<Recipe, 'fit'>) => r.fit.items.filter((i) => {
 }).length;
 
 /** Why a recipe is more work than they asked for, or an empty list. */
-export function cookingProblems(r: Recipe, level: Cooking): string[] {
+export function cookingProblems(r: Recipe, level: Cooking, time: CookTime = 'any'): string[] {
   const max = COOKING[level];
   const out: string[] = [];
   if (mainFoods(r) > max.foods) out.push(`"${r.name}" has ${mainFoods(r)} main foods; ${max.label} allows ${max.foods}.`);
   if ((r.steps?.length ?? 0) > max.steps) out.push(`"${r.name}" has ${r.steps!.length} steps; ${max.label} allows ${max.steps}.`);
-  const minutes = (r.steps ?? []).reduce((s, x) => s + Math.max(0, ...minutesStated(x.text)), 0);
-  if (minutes > max.minutes) out.push(`"${r.name}" adds up to ${minutes} minutes; ${max.label} allows ${max.minutes}.`);
+  const stated = (r.steps ?? []).map((x) => Math.max(0, ...minutesStated(x.text)));
+  if (time === 'any') {
+    const minutes = stated.reduce((s, m) => s + m, 0);
+    if (minutes > max.minutes) out.push(`"${r.name}" adds up to ${minutes} minutes; ${max.label} allows ${max.minutes}.`);
+  } else {
+    const { label, from, to } = TIME[time];
+    if (!r.minutes || r.minutes < from || r.minutes > to) out.push(`"${r.name}" takes ${r.minutes ?? 'an unknown number of'} minutes in total; they have ${label}.`);
+    const slow = r.fit.items.filter((i) => !inTime(i.ingredientId, time)).map((i) => i.ingredientId);
+    if (slow.length) out.push(`"${r.name}" uses ${slow.join(', ')}, which can't be cooked from raw in ${label}.`);
+  }
+  // One step can never take longer than the whole dish.
+  if (r.minutes && Math.max(0, ...stated) > r.minutes) out.push(`"${r.name}" says ${r.minutes} minutes in total, but one step alone takes ${Math.max(...stated)}.`);
   return out;
 }
 

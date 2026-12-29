@@ -1,11 +1,12 @@
 // The shape of a client's plan page, shared by the server and the browser.
 import type { IngredientCategory } from '@/lib/mealPlan/ingredientTypes';
-import type { Cooking } from '@/lib/mealPlan/cooking';
+import type { Cooking, CookTime } from '@/lib/mealPlan/cooking';
 import type { RecipeStep } from '@/lib/mealPlan/steps';
 import type { MealSlot } from '@/lib/mealPlan/targets';
 import type { Level } from './budget';
 import type { OtherSize } from './charge';
 import type { Band } from './foodCosts';
+import type { Progress } from './progress';
 import type { ClientShop } from './shopping';
 
 export const EATING_OUT = 'out';
@@ -18,13 +19,17 @@ export type ClientRecipe = PlanMacros & {
   slot: MealSlot;
   name: string;
   photo: string | null;
+  /** The photo shows a similar dish, not this one: always said next to it */
+  similar: boolean;
+  /** Start to plate. Only for recipes that were written with a total time. */
+  minutes: number | null;
   /** Why this dish is in their plan, from what they told us they like. Never about health or food rules. */
   why: string | null;
   /** grams is null for a pinch of something */
   ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null; /** what it usually costs next to other foods, never a price */ cost: Band }[];
   steps: RecipeStep[];
   /** Made from their own kitchen: the day, and the foods they still need. Null for the plan's own recipes. */
-  kitchen: { made: string; toBuy: string[]; /** not at home, but on their shopping list when it was written */ listed: string[]; /** one of the newest options for its meal */ latest: boolean } | null;
+  kitchen: { made: string; toBuy: string[]; /** not at home, but on their shopping list when it was written */ listed: string[]; /** one of the newest options for its meal */ latest: boolean; /** still looking for its photo */ looking: boolean } | null;
 };
 
 export const GROUPS: Record<IngredientCategory, string> = {
@@ -46,6 +51,8 @@ export type Kitchen = {
   failed: MealSlot[];
   /** How much they like to cook */
   cooking: Cooking;
+  /** How long they have to cook */
+  time: CookTime;
   /** How many more times they can ask today, one meal at a time */
   left: number;
 };
@@ -81,6 +88,7 @@ export type ClientPlan = {
   shopId: string | null;
   /** In the basket already, as "Monday|ingredient id" */
   bought: string[];
+  progress: Progress;
 };
 
 /** What a planned meal comes to: its recipe, or what's set aside for eating out. */

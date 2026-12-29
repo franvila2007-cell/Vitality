@@ -58,7 +58,7 @@ async function main() {
   const bands = allBands([{ ingredient_id: 'salmon', band: 'low' }, { ingredient_id: 'gold', band: 'high' }, { ingredient_id: 'eggs', band: 'huge' }]);
   check('the coach’s changes win, nonsense is ignored', bands.salmon === 'low' && allBands().salmon === 'high' && bands.eggs === 'low' && !('gold' in bands) && Object.keys(bands).length === INGREDIENT_BY_ID.size);
 
-  const R = (key: string, protein: string, cost: Band, extra: ClientRecipe['ingredients'] = []): ClientRecipe => ({ key, slot: 'dinner', name: key, photo: null, why: null, kcal: 1, protein: 1, carbs: 1, fat: 1, steps: [], kitchen: null, ingredients: [{ id: protein, food: '', name: '', group: 'protein', grams: 200, cost }, { id: 'potatoes', food: '', name: '', group: 'carb', grams: 300, cost: 'low' }, ...extra] });
+  const R = (key: string, protein: string, cost: Band, extra: ClientRecipe['ingredients'] = []): ClientRecipe => ({ key, slot: 'dinner', name: key, photo: null, similar: false, minutes: null, why: null, kcal: 1, protein: 1, carbs: 1, fat: 1, steps: [], kitchen: null, ingredients: [{ id: protein, food: '', name: '', group: 'protein', grams: 200, cost }, { id: 'potatoes', food: '', name: '', group: 'carb', grams: 300, cost: 'low' }, ...extra] });
   const recipes = [R('salmon', 'salmon', 'high'), R('beef', 'beef_mince_5', 'medium'), R('egg', 'eggs', 'low'), R('tuna', 'tuna_canned', 'low')];
   check('a dish is judged by what it’s built on; pinches don’t count', recipes.map((r) => dishBand(r).band).join() === 'high,medium,low,low' && dishBand(R('x', 'eggs', 'low', [{ id: 'almonds', food: '', name: '', group: 'fat', grams: 10, cost: 'high' }, { id: 'maple_syrup', food: '', name: '', group: 'flavour', grams: null, cost: 'high' }])).points === 0);
   const week = ['21', '22', '23', '24', '25', '26', '27'].map((d) => `2026-12-${d}`);
@@ -83,7 +83,7 @@ async function main() {
   const intake = { firstName: 'Alex', fullName: 'Alex Secretsurname', targets: {}, rules: rules(), cookingTime: '30 min', mealStyle: '', flags: [], personal: { brief: ['Food budget: Budget-friendly', 'secret-brief'], dishes: [], usualTraining: null } };
   const state = { intake, targets, recipes: targets.meals.flatMap((m) => ['chicken_breast', 'salmon', 'eggs', 'sirloin_steak'].map((p) => dish(`${m.label} ${p}`, p, [], m))), photos: {} };
   const db: FakeDb = {
-    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], shop_products: [], food_costs: [{ ingredient_id: 'eggs', band: 'high' }],
+    meal_plan_links: [], meal_plan_client_meals: [], meal_plan_kitchen_runs: [], meal_plan_shopping: [], meal_plan_progress: [], shop_products: [], food_costs: [{ ingredient_id: 'eggs', band: 'high' }],
     shops: [{ id: 'a', name: 'Example A', live: false, kind: 'supermarket', status: 'asked', contact_note: 'secret-contact' }],
     shop_branches: [{ id: 'b1', shop_id: 'a', name: 'One', address: null, town: 'Mosta', lat: 35.9, lng: 14.4, hours: null, confirmed: true, from_osm: true, hidden: false, note: 'secret-shop-note' }, { id: 'b2', shop_id: 'a', name: 'Two', address: null, town: 'Mosta', lat: null, lng: null, hours: null, confirmed: true, from_osm: false, hidden: true, note: null }],
     meal_plan_requests: [{ id: 'r1', source: 'vitality' }, { id: 'r2', source: 'vitality' }],

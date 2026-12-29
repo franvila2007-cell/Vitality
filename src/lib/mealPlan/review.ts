@@ -34,7 +34,7 @@ export async function loadPlan(admin: Admin, planId: string) {
 export const blockers = (issues: Issue[]) => issues.filter((i) => i.level === 'blocker');
 
 /** Saves a changed plan: re-checks it, and drops the old PDF so a fresh one is made. */
-async function save(admin: Admin, planId: string, state: PlanState, answers: Answers): Promise<Issue[]> {
+export async function savePlanState(admin: Admin, planId: string, state: PlanState, answers: Answers): Promise<Issue[]> {
   const { issues, libraryHtml } = checkPlan(state, ibfLocation(answers));
   const { error } = await admin.from('meal_plans').update({
     state: state as never,
@@ -68,7 +68,7 @@ export async function choosePhoto(admin: Admin, planId: string, recipeName: stri
   // The old photo stays available as an option in case the coach changes their mind.
   const opts = (state.photoOptions?.[r.name] ?? []).filter((o) => !(o.source === option.source && o.id === option.id));
   state.photoOptions = { ...state.photoOptions, [r.name]: opts };
-  return save(admin, planId, state, request.answers as Answers);
+  return savePlanState(admin, planId, state, request.answers as Answers);
 }
 
 /** Stores a photo the coach uploaded (shrunk to a web-sized JPEG) and uses it for the recipe. */
@@ -112,7 +112,7 @@ export async function swapRecipe(admin: Admin, planId: string, recipeName: strin
   delete photoOptions[r.name];
   photos[newRecipe.name] = found.photo;
   photoOptions[newRecipe.name] = found.options;
-  return save(admin, planId, { ...state, recipes: next, photos, photoOptions, usage }, request.answers as Answers);
+  return savePlanState(admin, planId, { ...state, recipes: next, photos, photoOptions, usage }, request.answers as Answers);
 }
 
 /** Looks again for every recipe that has no photo (closest match allowed). */
@@ -135,7 +135,7 @@ export async function refindPhotos(admin: Admin, planId: string): Promise<Issue[
       photoOptions[r.name] = [...old, ...f.options.filter((o) => !old.some((x) => x.source === o.source && x.id === o.id))].slice(0, 16);
     });
   }
-  return save(admin, planId, { ...state, photos, photoOptions, usage }, request.answers as Answers);
+  return savePlanState(admin, planId, { ...state, photos, photoOptions, usage }, request.answers as Answers);
 }
 
 /** Fixes a recipe's name or method wording (amounts and macros stay as calculated). */
@@ -154,7 +154,7 @@ export async function editRecipeText(admin: Admin, planId: string, recipeName: s
     photos[name] = photos[r.name] ?? null; delete photos[r.name];
     photoOptions[name] = photoOptions[r.name] ?? []; delete photoOptions[r.name];
   }
-  return save(admin, planId, { ...state, recipes, photos, photoOptions }, request.answers as Answers);
+  return savePlanState(admin, planId, { ...state, recipes, photos, photoOptions }, request.answers as Answers);
 }
 
 /** The plan's PDF, made fresh from the current plan. */

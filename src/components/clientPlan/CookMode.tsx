@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { guidesFor } from '@/lib/clientPlan/howto';
 import type { ClientRecipe } from '@/lib/clientPlan/plan';
 import { amount, CloseButton, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
@@ -16,7 +17,8 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
   onFinish: () => void; onClose: () => void;
 }) {
   const [n, setN] = useState(Math.min(startAt, recipe.steps.length - 1));
-  const [list, setList] = useState(false);
+  const [side, setSide] = useState<'foods' | 'tips' | null>(null);
+  const guides = guidesFor(recipe);
   const text = useRef<HTMLParagraphElement>(null);
   const step = recipe.steps[n];
   const last = n === recipe.steps.length - 1;
@@ -36,7 +38,7 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
     return () => { over = true; document.removeEventListener('visibilitychange', keep); lock?.release(); };
   }, []);
 
-  const go = (to: number) => { setN(to); setList(false); text.current?.parentElement?.scrollTo(0, 0); };
+  const go = (to: number) => { setN(to); setSide(null); text.current?.parentElement?.scrollTo(0, 0); };
 
   return (
     <Sheet label={`Cooking ${recipe.name}`} onClose={onClose} className={styles.cook}>
@@ -44,13 +46,18 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
       <div className={styles.cookTop}>
         <div className={styles.progress} aria-hidden>{recipe.steps.map((_, i) => <i key={i} data-on={i <= n} />)}</div>
         <div className={styles.cookBar}>
-          <p>Step {n + 1} of {recipe.steps.length}</p>
-          <button className={styles.cookList} aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Back to the step' : 'Ingredients'}</button>
+          <p style={{ whiteSpace: 'nowrap' }}>{n + 1} of {recipe.steps.length}</p>
+          {side ? <button className={styles.cookList} onClick={() => setSide(null)}>Back to the step</button> : <>
+            {guides.length > 0 && <button className={styles.cookList} onClick={() => setSide('tips')}>Help</button>}
+            <button className={styles.cookList} onClick={() => setSide('foods')}>Ingredients</button>
+          </>}
           <CloseButton onClick={onClose} />
         </div>
       </div>
       <div className={styles.cookText}>
-        {list
+        {side === 'tips'
+          ? <div className={styles.tips}>{guides.map((g) => <section key={g.key}><h3>{g.title}</h3><ul>{g.steps.map((s) => <li key={s}>{s}</li>)}</ul><p><b>It’s ready when:</b> {g.ready}</p></section>)}</div>
+          : side === 'foods'
           ? <ul className={styles.ingredients}>{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams)}</b></li>)}</ul>
           : (
             <>
