@@ -20,9 +20,9 @@ export const SHARE_LINKS: ShareLink[] = [
 // Everything for the Vitality Reinvention Programme (was Project 2027, the 12-week group programme), for its own section on /coach/links.
 export const P2027_LINKS: ShareLink[] = [
   { id: 'p2027-reinvention-agreement', emoji: '📄', title: 'Agreement', use: 'Sent to members to sign', url: 'https://drive.google.com/file/d/163LQcA0rNynFMaiowEbmKAb4WdbPxQou/view' },
-  { id: 'p2027-pay-waitlist', emoji: '⏳', title: 'Payment: waiting list price', use: 'Waiting list only, paid in full', url: 'https://buy.stripe.com/bJe9ASgqM1kk1EX1m48k80c' },
-  { id: 'p2027-pay-full', emoji: '💰', title: 'Payment: full price', use: 'Everyone else, paid in full', url: 'https://buy.stripe.com/8x23cucaw9QQ4R9e8Q8k80d' },
-  { id: 'p2027-pay-instalments', emoji: '💳', title: 'Payment: instalments', use: '3 monthly payments', url: 'https://buy.stripe.com/aFa00icaw9QQbfx0i08k80e' },
+  { id: 'p2027-pay-waitlist', emoji: '💰', title: 'Waiting list, €349', use: 'Paid upfront, until 5 January 23:59', url: 'https://buy.stripe.com/bJe9ASgqM1kk1EX1m48k80c' },
+  { id: 'p2027-pay-upfront', emoji: '💰', title: 'Full price, €399', use: 'Paid upfront, until 10 January', url: 'https://buy.stripe.com/8x23cucaw9QQ4R9e8Q8k80d' },
+  { id: 'p2027-pay-monthly', emoji: '💳', title: 'Monthly, €165', use: 'Send once a month, 3 times', url: 'https://buy.stripe.com/bJebJ04I4fbagzR2q88k80f' },
   { id: 'p2027-onboarding', emoji: '🚀', title: 'Onboarding form', use: 'Members, right after paying', url: `${APP_URL}/reinvention/onboarding` },
   { id: 'p2027-checkin', emoji: '✅', title: 'Weekly check-in', use: 'Members, every Sunday', url: `${APP_URL}/reinvention/check-in` },
   { id: 'p2027-terms', emoji: '🛡️', title: 'Terms', use: 'Anyone who asks', url: `${APP_URL}/reinvention/terms` },
@@ -49,7 +49,7 @@ export const PAYMENT_LINKS: ShareLink[] = [
   { id: 'pay-3m-upfront', emoji: '💰', title: '3 months 1-1 coaching', use: 'paid upfront', url: 'https://buy.stripe.com/3cI28q7Ug7II97p1m48k80b' },
   { id: 'pay-6m-monthly', emoji: '💳', title: '6 months 1-1 coaching', use: 'monthly instalments', url: 'https://buy.stripe.com/fZuaEWcawbYYerJ5Ck8k809' },
   { id: 'pay-6m-upfront', emoji: '💰', title: '6 months 1-1 coaching', use: 'paid upfront', url: 'https://buy.stripe.com/3cI7sK0rO9QQ0ATaWE8k802' },
-  { id: 'pay-12m-monthly', emoji: '💳', title: '12 months 1-1 coaching', use: 'monthly instalments', url: 'https://buy.stripe.com/28EbJ0eiE6EE4R99SA8k805' },
+  { id: 'pay-12m-monthly', emoji: '💳', title: '12 months 1-1 coaching', use: 'monthly instalments', url: 'https://buy.stripe.com/7sYcN4a2oe764R9aWE8k80g' },
   { id: 'pay-12m-upfront', emoji: '💰', title: '12 months 1-1 coaching', use: 'paid upfront', url: 'https://buy.stripe.com/6oUdR82zWd322J1aWE8k804' },
   { id: 'pay-meal-plan', emoji: '🥗', title: 'Vitality meal plan', use: 'one-off', url: 'https://buy.stripe.com/8x28wOfmI0ggerJggY8k808' },
 ];
