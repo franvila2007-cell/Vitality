@@ -1,14 +1,16 @@
 import type { ClientRecipe } from '@/lib/clientPlan/plan';
 import { guidesFor } from '@/lib/clientPlan/howto';
+import { PEOPLE, usePeople } from './onPhone';
 import { amount, CloseButton, DishName, Icon, num, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
 
-export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose }: {
+export default function RecipeSheet({ recipe, label, cost, use, onCook, onRate, onClose }: {
   recipe: ClientRecipe; label: string; /** what a plate costs at their shop, ready to show */ cost?: string | null;
-  /** Opened from a list, not from a day: put it on the table first */ use?: { label: string; onUse: () => void }; onCook: () => void; onClose: () => void;
+  /** Opened from a list, not from a day: put it on the table first */ use?: { label: string; onUse: () => void }; onCook: () => void; onRate: (r: ClientRecipe['rating']) => void; onClose: () => void;
 }) {
   const macros = [[num(recipe.kcal), 'kcal'], [`${recipe.protein} g`, 'protein'], [`${recipe.carbs} g`, 'carbs'], [`${recipe.fat} g`, 'fat']];
   const guides = guidesFor(recipe);
+  const [people, setPeople] = usePeople();
   return (
     <Sheet label={recipe.name} onClose={onClose} className={styles.recipe}>
       <CloseButton onClick={onClose} />
@@ -22,10 +24,20 @@ export default function RecipeSheet({ recipe, label, cost, use, onCook, onClose 
           <dl className={styles.recipeMacros}>{macros.map(([v, l]) => <div key={l}><dd>{v}</dd><dt>{l}</dt></div>)}</dl>
           {recipe.minutes !== null && <p className={styles.plateCost}><Icon name="clock" /> About {recipe.minutes} minutes, start to finish</p>}
           {cost && <p className={styles.plateCost}>{cost}</p>}
+          <p className={styles.rate}>
+            <button aria-pressed={recipe.rating === 'love'} onClick={() => onRate(recipe.rating === 'love' ? null : 'love')}><Icon name="heart" />{recipe.rating === 'love' ? 'You love it' : 'Love it'}</button>
+            <button aria-pressed={recipe.rating === 'no'} onClick={() => onRate(recipe.rating === 'no' ? null : 'no')}>Not for me</button>
+          </p>
           <div className={styles.recipeCols}>
             <section>
               <h3>Ingredients</h3>
-              <ul className={styles.ingredients}>{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams)}</b></li>)}</ul>
+              <div className={styles.people} role="group" aria-label="How many people">
+                <span>For {people} {people === 1 ? 'person' : 'people'}</span>
+                <button aria-label="One person less" disabled={people === 1} onClick={() => setPeople(people - 1)}>−</button>
+                <button aria-label="One person more" disabled={people === PEOPLE.at(-1)} onClick={() => setPeople(people + 1)}>+</button>
+              </div>
+              <ul className={styles.ingredients}>{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams === null ? null : i.grams * people)}</b></li>)}</ul>
+              {people > 1 && <p className={styles.note}>The calories above are for one plate. Bigger batches can take a little longer, so go by how the food looks.</p>}
             </section>
             <section>
               <h3>How to make it</h3>

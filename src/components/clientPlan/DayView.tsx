@@ -1,9 +1,10 @@
 import { answered, charges, chargeOf, nextMeal, OTHER_LABEL } from '@/lib/clientPlan/charge';
 import { daySoFar, orderOf } from '@/lib/clientPlan/log';
 import { dayTotals, EATING_OUT, type ClientMeal, type ClientPlan, type PlanMacros, type TrainingTime } from '@/lib/clientPlan/plan';
-import { KINDS } from '@/lib/clientPlan/training';
+import { sessionName } from '@/lib/clientPlan/training';
 import { dayName, plusDays, shortDate } from '@/lib/clientPlan/week';
 import { ChargeCard } from './Charge';
+import { useKept, workoutKey } from './onPhone';
 import { DishName, Icon, num, Rolling } from './parts';
 import type { PlanActions } from './PlanApp';
 import Plates from './Plates';
@@ -33,6 +34,21 @@ const onTheWheel = (plan: ClientPlan, slot: ClientMeal['slot'], choice: string) 
   return all.filter((r) => !r.kitchen || newest.includes(r) || r.key === choice);
 };
 
+/** A new dish for every meal still open that day, without the same main food twice when there's a choice. */
+function freshDay(plan: ClientPlan, date: string): { slot: ClientMeal['slot']; key: string }[] {
+  const open = plan.days.find((d) => d.date === date)!.meals.filter((m) => !answered(m));
+  const used = new Set<string>();
+  const picks = open.flatMap((m) => {
+    const options = plan.recipes.filter((r) => r.slot === m.slot && r.kitchen?.latest && r.kitchen.made === plan.today);
+    if (!options.length || options.some((r) => r.key === m.choice)) return [];
+    const main = (r: (typeof options)[number]) => r.ingredients.find((i) => i.group === 'protein')?.food ?? r.key;
+    const r = options.find((x) => !used.has(main(x))) ?? options[0];
+    used.add(main(r));
+    return [{ slot: m.slot, key: r.key }];
+  });
+  return picks.length > 1 ? picks : [];
+}
+
 /** One day on the table: pick the meal, spin the plate, cook it, eat it. */
 export default function DayView({ plan, date, slot, cheer, act }: { plan: ClientPlan; date: string; slot: ClientMeal['slot']; /** a new tier was just reached */ cheer: boolean; act: PlanActions }) {
   const day = plan.days.find((d) => d.date === date)!;
@@ -54,6 +70,11 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
   const nextLabel = next && (next.date === date ? labelOf(next.slot) : `${next.date === plan.today ? 'Today' : next.date === plusDays(plan.today, 1) ? 'Tomorrow' : dayName(next.date)}’s ${next.slot}`);
   const { kitchen } = plan;
   const ready = plan.recipes.filter((r) => r.slot === slot && r.kitchen?.latest && r.kitchen.made === plan.today);
+  const openMeals = date >= plan.today ? day.meals.filter((m) => !answered(m)) : [];
+  const newDay = kitchen.making.length ? [] : freshDay(plan, date);
+  const writingDay = openMeals.length > 1 && openMeals.every((m) => kitchen.making.includes(m.slot));
+  const dayWord = isToday ? 'today' : date === plusDays(plan.today, 1) ? 'tomorrow' : dayName(date);
+  const [unfinished] = useKept(workoutKey());
   const firstName = plan.recipes.find((r) => r.key === first.choice)?.name;
 
   return (
@@ -108,11 +129,20 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
               : <button className={order ? styles.primary : undefined} onClick={() => act.eat(date, slot, true)}>I’ve eaten it</button>)}
           </div>
           {canEat && !meal.eaten && <button className={`${styles.link} ${styles.else}`} onClick={() => act.open({ type: 'other', day: date, slot })}>{recipe || order ? 'I had something else' : 'Tell us what you had'}</button>}
+          {meal.eaten && recipe && (recipe.rating
+            ? <p className={styles.rated}><Icon name={recipe.rating === 'love' ? 'heart' : 'tick'} />{recipe.rating === 'love' ? 'You love this one' : 'We’ll leave this one out'}<button className={styles.link} onClick={() => act.rate(recipe.key, null)}>Undo</button></p>
+            : <p className={styles.rate}><span>How was it?</span><button onClick={() => act.rate(recipe.key, 'love')}><Icon name="heart" />Loved it</button><button onClick={() => act.rate(recipe.key, 'no')}>Not for me</button></p>)}
           {date >= plan.today && !meal.eaten && (kitchen.making.includes(slot)
-            ? <p className={styles.fresh} role="status">Writing 4 new {slot} options. It takes a minute or two.</p>
+            ? <p className={styles.fresh} role="status">Writing {writingDay ? `new recipes for ${dayWord}` : `4 new ${slot} options`}. It takes a minute or two.</p>
+            : newDay.length > 0
+              ? <div className={styles.newDay} role="status"><p><b>Your new {isToday ? 'day' : dayWord} is ready</b>{newDay.map((n) => plan.recipes.find((r) => r.key === n.key)!.name).join(', ')}</p><button onClick={() => { newDay.forEach((n) => act.swap(date, n.slot, n.key)); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }}>Put them on {dayWord}</button></div>
             : ready.length > 0 && !ready.some((r) => r.key === meal.choice)
               ? <p className={styles.fresh}><button className={styles.link} onClick={() => { act.swap(date, slot, ready[0].key); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }}>See your {ready.length} new {slot} {ready.length === 1 ? 'option' : 'options'}</button></p>
-              : kitchen.left > 0 && <button className={styles.refresh} onClick={() => act.fresh(slot)}><Icon name="refresh" />Show me something else</button>)}
+              : kitchen.left > 0 && (
+                <p className={styles.freshActs}>
+                  <button className={styles.refresh} onClick={() => act.fresh([slot], date)}><Icon name="refresh" />New {slot}</button>
+                  {openMeals.length > 1 && kitchen.left >= openMeals.length && !kitchen.making.length && <button className={styles.refresh} onClick={() => act.fresh(openMeals.map((m) => m.slot), date)}><Icon name="refresh" />New recipes for {dayWord}</button>}
+                </p>))}
           </>)}
         </section>
 
@@ -134,7 +164,7 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
               <b style={{ transform: `scaleX(${total.kcal ? Math.min(1, soFar.kcal / total.kcal) : 0})` }} />
             </div>
             <dl>
-              {MACROS.map((m) => <div key={m.key}><dd><Rolling value={soFar[m.key]} /><small>{m.unit}</small></dd><dt>{m.label}</dt></div>)}
+              {MACROS.map((m) => <div key={m.key}><dd><Rolling value={soFar[m.key]} /><small>{m.unit}</small></dd><dt>{m.label}{total[m.key] > 0 && <span>of {total[m.key]} g</span>}</dt></div>)}
             </dl>
             {(soFar.rough || soFar.gaps) && <p className={styles.note}>{soFar.rough && 'Meals that weren’t from your plan are a rough guess. '}{soFar.gaps && 'Protein, carbs and fat only count foods we have numbers for.'}</p>}
           </section>
@@ -150,8 +180,13 @@ export default function DayView({ plan, date, slot, cheer, act }: { plan: Client
         {canEat && (
           <section className={styles.addDay} aria-label="Add to your day">
             <button data-on={!!day.extra} onClick={() => act.open({ type: 'extra', day: date })}><Icon name={day.extra ? 'tick' : 'plus'} /><b>Snack or drink</b><span>{day.extra ? `${num(day.extra.kcal)} kcal` : 'Add one'}</span></button>
-            <button data-on={sessions.length > 0} onClick={() => act.open({ type: 'train', day: date })}><Icon name={sessions.length ? 'tick' : 'plus'} /><b>Training</b><span>{sessions.length ? sessions.map((x) => KINDS[x.kind]).join(', ') : 'Log it'}</span></button>
+            <button data-on={sessions.length > 0} onClick={() => act.open({ type: 'train', day: date })}><Icon name={sessions.length ? 'tick' : 'plus'} /><b>Training</b><span>{sessions.length ? sessions.map(sessionName).join(', ') : unfinished ? 'Carry on' : 'Start or log'}</span></button>
             {isToday && plan.progress.weight && <button data-on={!!weighed} onClick={() => act.open({ type: 'weigh' })}><Icon name={weighed ? 'tick' : 'plus'} /><b>Weight</b><span>{weighed ? `${weighed} kg` : 'Log it'}</span></button>}
+            <div className={styles.water} data-on={day.water > 0}>
+              <p><b>Water</b><span aria-live="polite">{day.water ? `${day.water} ${day.water === 1 ? 'glass' : 'glasses'}` : 'Tap + for each glass'}</span></p>
+              <button aria-label="One glass less" disabled={!day.water} onClick={() => act.water(date, day.water - 1)}>−</button>
+              <button aria-label="One more glass" disabled={day.water >= 30} onClick={() => act.water(date, day.water + 1)}>+</button>
+            </div>
           </section>
         )}
 

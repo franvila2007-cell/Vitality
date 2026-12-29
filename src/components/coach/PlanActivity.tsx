@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { activityWeek, type Activity } from '@/lib/clientPlan/server';
-import { KINDS, liftText } from '@/lib/clientPlan/training';
+import { EFFORT, KINDS, liftText } from '@/lib/clientPlan/training';
 import { dayName, shortDate } from '@/lib/clientPlan/week';
 
 // Training and tracked calories from Vitality clients' plan pages, last seven
@@ -40,8 +40,9 @@ export default async function PlanActivity() {
                   <ul className="mt-1.5 flex flex-col gap-1 text-2xs text-neutral-600">
                     {c.sessions.map((s) => (
                       <li key={`${s.day}|${s.kind}`} className="break-words">
-                        <span className="text-neutral-400">{dayName(s.day).slice(0, 3)} {shortDate(s.day)}:</span> {KINDS[s.kind]}{s.minutes !== null && `, ${s.minutes} min`}
+                        <span className="text-neutral-400">{dayName(s.day).slice(0, 3)} {shortDate(s.day)}:</span> {s.title ? `${s.title} (${KINDS[s.kind].toLowerCase()})` : KINDS[s.kind]}{s.minutes !== null && `, ${s.minutes} min`}{s.km !== null && `, ${s.km} km`}{s.effort && `, felt: ${EFFORT[s.effort].toLowerCase()}`}
                         {s.lifts.length > 0 && <span className="text-neutral-800"> {s.lifts.map((l) => `${l.name} ${liftText(l)}`).join(' · ')}</span>}
+                        {s.note && <span className="block text-neutral-500">“{s.note}”</span>}
                       </li>
                     ))}
                   </ul>

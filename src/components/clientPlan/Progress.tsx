@@ -5,7 +5,7 @@ import { ENERGY, felt, HUNGER, parseKg, roadmap, towardsGoal, type Energy, type 
 import { plusDays, shortDate } from '@/lib/clientPlan/week';
 import { Icon } from './parts';
 import type { PlanActions } from './PlanApp';
-import { FoodTracker, TrainingTracker, WeekNumbers } from './Tracker';
+import { FoodTracker, LastWeek, TrainingTracker, WeekNumbers } from './Tracker';
 import WeightChart from './WeightChart';
 import styles from './plan.module.css';
 
@@ -106,6 +106,7 @@ export default function Progress({ plan, act }: { plan: ClientPlan; act: PlanAct
       <p className={styles.lead}>{progress.meals ? `${progress.meals} ${progress.meals === 1 ? 'meal' : 'meals'} logged so far. Missed a day? Nothing is lost.` : 'Every meal you log moves you along the road.'}</p>
 
       <WeekNumbers plan={plan} />
+      <LastWeek plan={plan} />
       <FoodTracker plan={plan} />
       <TrainingTracker plan={plan} act={act} />
 

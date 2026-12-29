@@ -6,12 +6,13 @@ export type FakeDb = Record<string, Row[]>;
 
 const KEYS: Record<string, string[]> = { meal_plan_links: ['id'], meal_plan_client_meals: ['link_id', 'day', 'slot'], meal_plans: ['id'], meal_plan_requests: ['id'], profiles: ['id'], meal_plan_kitchen_runs: ['id'], meal_plan_shopping: ['link_id', 'week', 'ingredient_id'], meal_plan_progress: ['link_id', 'day'], meal_plan_training: ['link_id', 'day', 'kind'], shops: ['id'], shop_products: ['shop_id', 'ingredient_id', 'name'], shop_branches: ['id'], food_costs: ['ingredient_id'] };
 const DEFAULTS: Record<string, () => Row> = {
-  meal_plan_links: () => ({ id: crypto.randomUUID(), enabled: true, training: null, first_opened_at: null, last_opened_at: null, kitchen: {}, shop_id: null, town: null, budget: null, budget_euro: null, cooking: null, brands: {}, cook_time: null, goal_kg: null, reads: {} }),
+  meal_plan_links: () => ({ id: crypto.randomUUID(), enabled: true, training: null, first_opened_at: null, last_opened_at: null, kitchen: {}, shop_id: null, town: null, budget: null, budget_euro: null, cooking: null, brands: {}, cook_time: null, goal_kg: null, reads: {}, routines: [], ratings: {} }),
   meal_plan_kitchen_runs: () => ({ status: 'making', recipes: [], photos: {}, usage: [], asked: {}, created_at: new Date().toISOString() }),
-  meal_plan_shopping: () => ({ bought: true }),
+  meal_plan_shopping: () => ({ bought: true, paid_cents: null }),
   shops: () => ({ live: false, kind: 'supermarket', status: 'not_asked', website: null, online_shop: null, contact_email: null, contact_phone: null, contact_note: null }),
   shop_branches: () => ({ id: crypto.randomUUID(), address: null, lat: null, lng: null, hours: null, sources: [], confirmed: false, from_osm: false, hidden: false, note: null, edited: false }),
-  meal_plan_client_meals: () => ({ choice: null, choice_plan_id: null, eaten: false, other: null, other_note: null, other_kcal: null, had: null, out_order: null }),
+  meal_plan_client_meals: () => ({ choice: null, choice_plan_id: null, eaten: false, other: null, other_note: null, other_kcal: null, had: null, out_order: null, water: null }),
+  meal_plan_training: () => ({ minutes: null, lifts: [], details: {} }),
 };
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 

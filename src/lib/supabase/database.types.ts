@@ -385,9 +385,9 @@ export type Database = {
         { id?: string; request_id?: string; version?: number; status?: GeneratedPlanStatus; stage?: string; state?: Json; issues?: Json; gamma_title?: string | null; gamma_prompt?: string | null; gamma_id?: string | null; gamma_url?: string | null; attempts?: number; last_error?: string | null; locked_until?: string | null; notified_at?: string | null; library_html?: string | null; library_doc_url?: string | null; gamma_wait_alerted_at?: string | null; gamma_credits_used?: number | null; gamma_credits_left?: number | null; approved_at?: string | null; approved_by?: string | null; pdf_path?: string | null; drafted_at?: string | null; draft_id?: string | null; created_at?: string; updated_at?: string }
       >;
       meal_plan_links: Table<
-        { id: string; request_id: string; token: string; enabled: boolean; training: string | null; first_opened_at: string | null; last_opened_at: string | null; kitchen: Json; shop_id: string | null; town: string | null; budget: string | null; budget_euro: number | null; cooking: string | null; brands: Json; cook_time: string | null; goal_kg: number | null; reads: Json; created_at: string; updated_at: string },
+        { id: string; request_id: string; token: string; enabled: boolean; training: string | null; first_opened_at: string | null; last_opened_at: string | null; kitchen: Json; shop_id: string | null; town: string | null; budget: string | null; budget_euro: number | null; cooking: string | null; brands: Json; cook_time: string | null; goal_kg: number | null; reads: Json; routines: Json; ratings: Json; created_at: string; updated_at: string },
         { request_id: string; token: string; id?: string; enabled?: boolean; training?: string | null },
-        { token?: string; enabled?: boolean; training?: string | null; first_opened_at?: string | null; last_opened_at?: string | null; kitchen?: Json; shop_id?: string | null; town?: string | null; budget?: string | null; budget_euro?: number | null; cooking?: string | null; brands?: Json; cook_time?: string | null; goal_kg?: number | null; reads?: Json; updated_at?: string }
+        { token?: string; enabled?: boolean; training?: string | null; first_opened_at?: string | null; last_opened_at?: string | null; kitchen?: Json; shop_id?: string | null; town?: string | null; budget?: string | null; budget_euro?: number | null; cooking?: string | null; brands?: Json; cook_time?: string | null; goal_kg?: number | null; reads?: Json; routines?: Json; ratings?: Json; updated_at?: string }
       >;
       meal_plan_progress: Table<
         { link_id: string; day: string; weight_kg: number | null; hunger: string | null; energy: string | null; updated_at: string },
@@ -400,9 +400,9 @@ export type Database = {
         { status?: string; recipes?: Json; photos?: Json; usage?: Json }
       >;
       meal_plan_shopping: Table<
-        { link_id: string; week: string; ingredient_id: string; bought: boolean },
-        { link_id: string; week: string; ingredient_id: string; bought?: boolean },
-        { bought?: boolean }
+        { link_id: string; week: string; ingredient_id: string; bought: boolean; paid_cents: number | null },
+        { link_id: string; week: string; ingredient_id: string; bought?: boolean; paid_cents?: number | null },
+        { bought?: boolean; paid_cents?: number | null }
       >;
       shops: Table<
         { id: string; name: string; live: boolean; created_at: string; kind: string; status: string; website: string | null; online_shop: boolean | null; contact_email: string | null; contact_phone: string | null; contact_note: string | null },
@@ -425,14 +425,14 @@ export type Database = {
         { band?: string; updated_at?: string }
       >;
       meal_plan_client_meals: Table<
-        { link_id: string; day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had: Json; out_order: string | null; updated_at: string },
-        { link_id: string; day: string; slot: string; choice?: string | null; choice_plan_id?: string | null; eaten?: boolean; other?: string | null; other_note?: string | null; other_kcal?: number | null; had?: Json; out_order?: string | null; updated_at?: string },
-        { choice?: string | null; choice_plan_id?: string | null; eaten?: boolean; other?: string | null; other_note?: string | null; other_kcal?: number | null; had?: Json; out_order?: string | null; updated_at?: string }
+        { link_id: string; day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had: Json; out_order: string | null; water: number | null; updated_at: string },
+        { link_id: string; day: string; slot: string; choice?: string | null; choice_plan_id?: string | null; eaten?: boolean; other?: string | null; other_note?: string | null; other_kcal?: number | null; had?: Json; out_order?: string | null; water?: number | null; updated_at?: string },
+        { choice?: string | null; choice_plan_id?: string | null; eaten?: boolean; other?: string | null; other_note?: string | null; other_kcal?: number | null; had?: Json; out_order?: string | null; water?: number | null; updated_at?: string }
       >;
       meal_plan_training: Table<
-        { link_id: string; day: string; kind: string; minutes: number | null; lifts: Json; updated_at: string },
-        { link_id: string; day: string; kind: string; minutes?: number | null; lifts?: Json; updated_at?: string },
-        { minutes?: number | null; lifts?: Json; updated_at?: string }
+        { link_id: string; day: string; kind: string; minutes: number | null; lifts: Json; details: Json; updated_at: string },
+        { link_id: string; day: string; kind: string; minutes?: number | null; lifts?: Json; details?: Json; updated_at?: string },
+        { minutes?: number | null; lifts?: Json; details?: Json; updated_at?: string }
       >;
     };
   };

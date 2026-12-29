@@ -16,16 +16,18 @@ import { eatingOut } from './eatingOut';
 import { allBands, type Bands } from './foodCosts';
 import { foodKey, foodsFrom, plain } from './foods';
 import { EXTRA, toHad } from './log';
-import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type TrainingTime } from './plan';
+import { EATING_OUT, TRAINING_TIMES, type ClientMeal, type ClientPlan, type ClientRecipe, type Rating, type TrainingTime } from './plan';
 import { fillWeek, maltaToday, plusDays, weekday, weekOf } from './week';
 
-export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had?: unknown; out_order?: string | null };
+export type SavedMeal = { day: string; slot: string; choice: string | null; choice_plan_id: string | null; eaten: boolean; other: string | null; other_note: string | null; other_kcal: number | null; had?: unknown; out_order?: string | null; water?: number | null };
 
 /** One press of "Make my recipes" */
 export type KitchenRun = { id: string; slot: string; status: string; recipes: unknown; photos: unknown; asked?: unknown; created_at: string };
 /** A photo of this very dish, one of a similar dish, or null when none was found. */
 export type SavedPhotos = Record<string, string | { url: string; similar: true } | null>;
 export type SavedArea = { town: string | null; budget: string | null; budget_euro: number | null };
+/** What they thought of a dish, by its name: that stays the same when portions change. run: the kitchen run it came from. */
+export type SavedRatings = Record<string, { v: Rating; day: string; run?: string }>;
 export type SavedKitchen = { have?: string[]; love?: string[]; updated?: string };
 
 /**
@@ -55,13 +57,15 @@ const PHOTOS_MS = 8 * 60_000;
 /** One run is four options for one meal. */
 export const RUNS_A_DAY = 9;
 export const RUNS_A_WEEK = 24;
+/** Kitchen recipes stay on the page this long. One they love stays for good. */
+export const KEEP_DAYS = 28;
 export function runsLeft(runs: { created_at: string }[], now: number): number {
   const since = (ms: number) => runs.filter((r) => Date.parse(r.created_at) > now - ms).length;
   return Math.max(0, Math.min(RUNS_A_DAY - since(86_400_000), RUNS_A_WEEK - since(7 * 86_400_000)));
 }
 
-export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; cooking?: string | null; time?: string | null; bands?: Bands }): ClientPlan {
-  const { state, today, bands = allBands() } = p;
+export function buildClientPlan(p: { planId: string; state: PlanState; saved: SavedMeal[]; training: string | null; today: string; kitchen?: SavedKitchen | null; runs?: KitchenRun[]; now?: number; area?: SavedArea; cooking?: string | null; time?: string | null; bands?: Bands; ratings?: SavedRatings }): ClientPlan {
+  const { state, today, bands = allBands(), ratings = {} } = p;
   const keys = recipeKeys(state.recipes!);
   // Only Vitality's own form asks what they enjoy in a way we can repeat back to them.
   const personal = state.intake!.personal;
@@ -91,7 +95,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
         const ing = INGREDIENT_BY_ID.get(it.ingredientId)!;
         return { id: it.ingredientId, food: foodKey(ing), name: it.name, group: ing.category, grams: it.grams < 5 ? null : it.grams, cost: bands[it.ingredientId] ?? 'low' };
       }),
-      steps: stepsOf(r),
+      steps: stepsOf(r), rating: ratings[r.name]?.v ?? null,
     };
   };
   const recipes = state.recipes!.map((r, i) => view(r, keys[i], { photo: state.photos?.[r.name]?.url ?? null, similar: false }, { why: why(r), kitchen: null }));
@@ -109,10 +113,11 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     const not = toBuy(r, atHome);
     return { toBuy: not.filter((id) => !buying.includes(id)).map(nameOf), listed: not.filter((id) => buying.includes(id)).map(nameOf) };
   };
+  const isOld = (r: KitchenRun) => Date.parse(r.created_at) < now - KEEP_DAYS * 86_400_000;
   const making = runs.filter((r) => r.status === 'making' && Date.parse(r.created_at) > now - RUN_LIMIT_MS).map((r) => r.slot as ClientMeal['slot']);
   // The last try for each meal, and the last one that worked.
   const last = slotNames.size ? [...slotNames].flatMap((s) => runs.find((r) => r.slot === s) ?? []) : [];
-  const newest = new Set([...slotNames].flatMap((s) => runs.find((r) => r.slot === s && r.status === 'done')?.id ?? []));
+  const newest = new Set([...slotNames].flatMap((s) => runs.find((r) => r.slot === s && r.status === 'done' && !isOld(r))?.id ?? []));
   // No photo of its own: one from their approved plan built on the same two foods, breakfast for breakfast, or none at all.
   // Never the same one twice for a meal.
   const shown = new Set<string>();
@@ -126,6 +131,7 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
     const photos = (run.photos ?? {}) as SavedPhotos;
     recipeKeys(list).forEach((key, i) => {
       const r = list[i];
+      if (isOld(run) && ratings[r.name]?.v !== 'love') return;
       // Checked when it was written; the food rules are checked once more here, every time.
       if (theirs.has(key) || !slotNames.has(r.slot) || !r.fit.items.every((it) => canHave.has(it.ingredientId))) return;
       theirs.add(key);
@@ -144,16 +150,29 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
   const out = eatingOut(state.intake!.rules);
   const orders = new Set(out.flatMap((o) => o.orders.map((x) => x.key)));
 
+  // A dish they said isn't for them leaves the days it was planned on, from the day they said so. Its place goes to
+  // another of the plan's own dishes, not the one from the day before or after when there's a choice.
+  const planned = (i: number, date: string): string => {
+    const at = weekday(date);
+    const key = week[i][at];
+    const said = ratings[recipes.find((r) => r.key === key)!.name];
+    if (said?.v !== 'no' || date < said.day) return key;
+    const others = recipes.filter((r) => !r.kitchen && r.slot === slots[i].slot && r.rating !== 'no');
+    const next = [week[i][(at + 6) % 7], week[i][(at + 1) % 7]];
+    const good = others.filter((r) => !next.includes(r.key));
+    const from = good.length ? good : others;
+    return from.length ? from[at % from.length].key : key;
+  };
   const days = [...weekOf(today), ...weekOf(plusDays(today, 7))].map((date) => ({
     date,
-    extra: toHad(saved.get(`${date}|${EXTRA}`)?.had),
+    extra: toHad(saved.get(`${date}|${EXTRA}`)?.had), water: saved.get(`${date}|${EXTRA}`)?.water ?? 0,
     meals: slots.map((s, i): ClientMeal => {
       const row = saved.get(`${date}|${s.slot}`);
       // After a rebuild the old plan's recipes are gone: a swap only counts if it
       // was made on this plan and still points at one of its recipes. Eating out,
       // eaten ticks and "something else" don't depend on the recipe, so they stay.
       const swapOk = row?.choice === EATING_OUT || (row?.choice_plan_id === p.planId && recipes.some((r) => r.key === row.choice && r.slot === s.slot));
-      return { slot: s.slot, choice: swapOk ? row!.choice! : week[i][weekday(date)], eaten: row?.eaten ?? false,
+      return { slot: s.slot, choice: swapOk ? row!.choice! : planned(i, date), eaten: row?.eaten ?? false,
         other: row && !row.eaten && isOtherSize(row.other) ? { size: row.other, note: row.other_note, kcal: row.other_kcal ?? 0 } : null,
         had: row && (row.eaten || row.other === 'tracked') ? toHad(row.had) : null,
         order: row?.choice === EATING_OUT && row.out_order && orders.has(row.out_order) ? row.out_order : null };
@@ -180,8 +199,8 @@ export function buildClientPlan(p: { planId: string; state: PlanState; saved: Sa
       budget: isLevel(p.area?.budget) ? p.area.budget : levelFromForm(personal?.brief ?? []),
       euro: isLevel(p.area?.budget) ? p.area.budget_euro : null,
     },
-    shops: [], shopId: null, bought: [],
+    shops: [], shopId: null, bought: [], paid: {},
     progress: { checkins: [], goalKg: null, weight: false, meals: 0, charged: 0, fullDays: 0, portions: null },
-    out, sessions: [], history: [], usuals: [],
+    out, sessions: [], routines: [], history: [], usuals: [],
   };
 }

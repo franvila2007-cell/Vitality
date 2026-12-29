@@ -17,17 +17,18 @@ import { foodKey } from './foods';
 import { KITCHEN_MIN_FOODS, type ClientPlan } from './plan';
 import { foodBands, pricesFor } from './shops';
 import { maltaToday, plusDays } from './week';
-import { RUN_LIMIT_MS, type KitchenRun, type SavedKitchen, type SavedPhotos } from './view';
+import { KEEP_DAYS, RUN_LIMIT_MS, type KitchenRun, type SavedKitchen, type SavedPhotos, type SavedRatings } from './view';
 
 type Admin = ReturnType<typeof createAdminClient>;
-/** Kitchen recipes stay on the page this long. */
-const KEEP_DAYS = 28;
 
-export async function kitchenRuns(admin: Admin, linkId: string): Promise<(KitchenRun & { plan_id: string })[]> {
-  const { data, error } = await admin.from('meal_plan_kitchen_runs').select('id, plan_id, slot, status, recipes, photos, asked, created_at')
-    .eq('link_id', linkId).gte('created_at', new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
-  if (error) throw error;
-  return data ?? [];
+/** also: older runs that hold a dish they love */
+export async function kitchenRuns(admin: Admin, linkId: string, also: string[] = []): Promise<(KitchenRun & { plan_id: string })[]> {
+  const since = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString();
+  const runs = () => admin.from('meal_plan_kitchen_runs').select('id, plan_id, slot, status, recipes, photos, asked, created_at').eq('link_id', linkId);
+  const [recent, loved] = await Promise.all([runs().gte('created_at', since), also.length ? runs().in('id', also).lt('created_at', since) : null]);
+  if (recent.error) throw recent.error;
+  if (loved?.error) throw loved.error;
+  return [...recent.data, ...(loved?.data ?? [])];
 }
 
 const failRun = async (admin: Admin, id: string) => {
@@ -71,7 +72,7 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
     const { data: run, error } = await admin.from('meal_plan_kitchen_runs').select('id, link_id, plan_id, slot, asked').eq('id', runId).single();
     if (error) throw error;
     const [link, plan, before, bands, felt] = await Promise.all([
-      admin.from('meal_plan_links').select('kitchen, budget, budget_euro, cooking, shop_id, brands').eq('id', run.link_id).single(),
+      admin.from('meal_plan_links').select('kitchen, budget, budget_euro, cooking, shop_id, brands, ratings').eq('id', run.link_id).single(),
       admin.from('meal_plans').select('state').eq('id', run.plan_id).single(),
       kitchenRuns(admin, run.link_id),
       foodBands(admin),
@@ -102,8 +103,10 @@ export async function makeKitchenRecipes(admin: Admin, runId: string, opts: { de
       // This meal's share of what they said they spend, by its share of the day's calories.
       most: link.data.budget_euro ? Math.round(((link.data.budget_euro * 100) / 7) * (meal.kcal / dayKcal)) : null,
     };
+    const said = Object.entries((link.data.ratings ?? {}) as SavedRatings).sort(([, a], [, b]) => b.day.localeCompare(a.day));
+    const dishes = (v: 'love' | 'no') => said.filter(([, r]) => r.v === v).map(([name]) => name).slice(0, 15);
     const made = [...home, ...buying].some(isProtein)
-      ? await write({ intake, meal, have: home, love: ids(love), budget, cooking, time: asked.time, hunger: hunger === 'hungry' || hunger === 'full' ? hunger : null, buying, turnedDown: asked.turnedDown, prices, avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
+      ? await write({ intake, meal, have: home, love: ids(love), budget, cooking, time: asked.time, hunger: hunger === 'hungry' || hunger === 'full' ? hunger : null, buying, turnedDown: asked.turnedDown, loved: dishes('love'), disliked: dishes('no'), prices, avoid: [...state.recipes!, ...before.flatMap((r) => (r.recipes ?? []) as { name: string }[])].map((r) => r.name) })
       : { recipes: [], usage: [] };
 
     const usage: ClaudeUsage[] = made.usage;

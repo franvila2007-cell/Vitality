@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { shopAmount, shopNeed } from '@/lib/clientPlan/buy';
 import { budgetSwaps, LEVELS } from '@/lib/clientPlan/budget';
 import { GROUPS, type ClientPlan } from '@/lib/clientPlan/plan';
+import { lastPaid, lastTime, paidFor, RECEIPT, spentBefore, spentIn } from '@/lib/clientPlan/spend';
 import { basket, compareShops, euro, plateCost, productFor, shoppingList, shoppingWeek, type ShoppingItem } from '@/lib/clientPlan/shopping';
 import { mondayOf, plusDays, shortDate } from '@/lib/clientPlan/week';
 import type { Point } from '@/lib/shops/near';
@@ -11,6 +12,9 @@ import { Icon, num, Photo } from './parts';
 import type { PlanActions } from './PlanApp';
 import styles from './plan.module.css';
 
+/** How a food's usual cost compares with others. A sign, never a price. */
+const COST = { low: '€', medium: '€€', high: '€€€' } as const;
+const COST_WORD = { low: 'usually cheap', medium: 'usually in the middle', high: 'usually costs more' } as const;
 const GROUP_KEYS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
 
 /** The week's shopping, ticked off as it goes in the basket, with real prices where a shop gave us them. */
@@ -31,6 +35,11 @@ export default function Shopping({ plan, act, url, here }: { plan: ClientPlan; a
   const cheap = shop ? plan.recipes.flatMap((r) => { const c = plateCost(shop, r); return c === null ? [] : [{ r, c }]; }).sort((a, b) => a.c - b.c).slice(0, 3) : [];
   const share = `Shopping list\n\n${GROUP_KEYS.flatMap((g) => { const items = buy.filter((i) => i.group === g && !got(i)); return items.length ? [`${GROUPS[g]}\n${items.map((i) => `- ${i.name}: ${shopAmount(i)}`).join('\n')}`] : []; }).join('\n\n')}`;
 
+  const bandOf = new Map(plan.recipes.flatMap((r) => r.ingredients.map((i) => [i.id, i.cost] as const)));
+  const spent = spentIn(plan.paid, week);
+  const earlier = spentBefore(plan.paid, week);
+  const toBuy = buy.filter((i) => !got(i) && paidFor(plan.paid, week, i.id) === null);
+  const before = lastTime(plan.paid, week, toBuy.map((i) => i.id));
   const { town, budget, euro: weekly } = plan.area;
   const swaps = town ? budgetSwaps(plan, week, budget, shop) : [];
 
@@ -40,12 +49,18 @@ export default function Shopping({ plan, act, url, here }: { plan: ClientPlan; a
     const price = i.grams === null ? undefined : shop ? productFor(shop, i.id, i.grams) : undefined;
     const brands = i.grams === null ? 0 : plan.shops.reduce((n, s) => n + s.prices.filter((p) => p.id === i.id).length, 0);
     const need = shopNeed(i);
+    const paid = paidFor(plan.paid, week, i.id);
+    const last = paid === null ? lastPaid(plan.paid, week, i.id) : null;
+    const band = bandOf.get(i.id) ?? 'low';
     return (
-      <li key={i.id}>
+      <li key={i.id} data-priced>
         <button role="checkbox" aria-checked={got(i)} onClick={() => act.buy(week, i.id, !got(i))}>
           <i>{got(i) && <Icon name="tick" />}</i>
           <span>{i.name}{price && <small>{price.name}</small>}{need && <small>{need}</small>}</span>
           <b>{shopAmount(i, price && !price.byWeight ? price.packG : undefined)}{price && <small>{euro(basket(shop!, [i]).cents)}</small>}</b>
+        </button>
+        <button className={styles.paid} data-paid={paid !== null} aria-label={paid !== null ? `You paid ${euro(paid)} for ${i.name}. Change it` : last ? `${i.name} was ${euro(last.cents)} last time. Type what you paid` : `${i.name}, ${COST_WORD[band]}. Type what you paid`} onClick={() => act.open({ type: 'price', week, ingredient: i.id, name: i.name })}>
+          <b>{paid !== null ? euro(paid) : last ? euro(last.cents) : COST[band]}</b><small>{paid !== null ? 'paid' : last ? 'last time' : 'add price'}</small>
         </button>
         {brands > 1 && <button className={styles.brandsLink} onClick={() => act.open({ type: 'brands', week, ingredient: i.id })} aria-label={`Compare ${brands} prices for ${i.name}`}>Compare {brands} prices<Icon name="right" /></button>}
       </li>
@@ -100,6 +115,21 @@ export default function Shopping({ plan, act, url, here }: { plan: ClientPlan; a
           )}
         </section>
       )}
+
+      {(list.length > 0 || spent) && (
+        <section className={styles.spend} aria-label="What you spend">
+          <div>
+            <p>{week === thisWeek ? 'This week' : 'Next week'}</p>
+            <strong>{spent ? euro(spent.cents) : '€0.00'}</strong>
+            <span>{spent ? spent.receipt ? 'from your receipt' : `for the ${spent.foods} ${spent.foods === 1 ? 'food' : 'foods'} you priced` : 'nothing added yet'}{weekly !== null && `, budget €${weekly}`}</span>
+          </div>
+          {weekly !== null && <div className={styles.bar} role="progressbar" aria-label="Spent of your budget" aria-valuemin={0} aria-valuemax={weekly} aria-valuenow={Math.min(weekly, Math.round((spent?.cents ?? 0) / 100))}><b style={{ transform: `scaleX(${Math.min(1, (spent?.cents ?? 0) / (weekly * 100))})` }} /></div>}
+          {before.foods > 0 && !spent?.receipt && <p>Last time, {before.foods === toBuy.length ? 'everything' : `${before.foods} of the ${toBuy.length} foods`} still to buy came to <b>{euro(before.cents)}</b>.</p>}
+          <button onClick={() => act.open({ type: 'price', week, ingredient: RECEIPT, name: 'The whole shop' })}>{paidFor(plan.paid, week, RECEIPT) === null ? <><Icon name="plus" />Add my receipt total</> : 'Change my receipt total'}</button>
+          {earlier.length > 0 && <details><summary>Weeks before</summary><table><tbody>{earlier.map((e) => <tr key={e.week}><th scope="row">Week of {shortDate(e.week)}</th><td>{euro(e.cents)}</td></tr>)}</tbody></table></details>}
+        </section>
+      )}
+      {list.length > 0 && <p className={styles.costKey}><span><b>€</b> usually cheap</span><span><b>€€€</b> usually costs more</span><span>Tap one to type what you paid</span></p>}
 
       {!list.length && <p className={styles.hint}>Nothing left to buy for {week === thisWeek ? 'this week' : 'next week'}.</p>}
       {GROUP_KEYS.map((g) => {

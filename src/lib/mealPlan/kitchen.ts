@@ -35,6 +35,8 @@ export type KitchenAsk = {
   buying?: string[];
   /** the last options, when they asked for new ones */
   turnedDown?: string[];
+  /** dishes they said they love, and ones that weren't for them */
+  loved?: string[]; disliked?: string[];
   /** what their shop charges, in cents a gram, and the most this plate should cost when they gave a budget in euro */
   prices?: { shop: string; perGram: Record<string, number>; most: number | null };
 };
@@ -73,7 +75,7 @@ function plateCents(r: Pick<Recipe, 'fit'>, perGram: Record<string, number>): nu
 }
 
 /** The exact words sent to the model. Exported so they can be tested without calling it. */
-export function kitchenPrompt({ intake, meal, love, avoid, budget, cooking, turnedDown = [], prices, time = 'any', hunger, ...ask }: KitchenAsk) {
+export function kitchenPrompt({ intake, meal, love, avoid, budget, cooking, turnedDown = [], loved = [], disliked = [], prices, time = 'any', hunger, ...ask }: KitchenAsk) {
   // What takes too long to cook isn't offered at all.
   const quickEnough = (id: string) => inTime(id, time);
   const [have, buying] = [ask.have.filter(quickEnough), (ask.buying ?? []).filter(quickEnough)];
@@ -110,6 +112,8 @@ export function kitchenPrompt({ intake, meal, love, avoid, budget, cooking, turn
     `Loved most: ${love.length ? love.join(', ') : 'nothing marked'}`,
     `Dishes they already have, so write something different: ${avoid.join('; ') || 'none'}`,
     ...(turnedDown.length ? [`They just asked for something else instead of these, so go in a clearly different direction, with other flavours and other ways of cooking: ${turnedDown.join('; ')}`] : []),
+    ...(loved.length ? [`Dishes they said they love, so more in that spirit, but not the same dish: ${loved.join('; ')}`] : []),
+    ...(disliked.length ? [`Dishes they said weren't for them. Stay away from anything like these: ${disliked.join('; ')}`] : []),
     `Avoid these dish styles: ${intake.rules.avoidDishStyles.join(', ') || 'none'}`,
     `Words that must not appear in any dish name or method: ${intake.rules.excludedTerms.join(', ') || 'none'}`,
     '',

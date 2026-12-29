@@ -3,12 +3,13 @@ import { CloseButton, Icon, Sheet } from './parts';
 import styles from './plan.module.css';
 
 /** The refresh button: say how long you have, get four new options. */
-export default function TimeSheet({ meal, time, onPick, onClose }: { meal: string; time: CookTime; onPick: (t: CookTime) => void; onClose: () => void }) {
+export default function TimeSheet({ meal, note, time, onPick, onClose }: { /** 'breakfast', or null for the whole day */ meal: string | null; note?: string; time: CookTime; onPick: (t: CookTime) => void; onClose: () => void }) {
   return (
-    <Sheet label={`New ${meal} options`} onClose={onClose} className={`${styles.areaSheet} ${styles.timeSheet}`}>
+    <Sheet label={meal ? `New ${meal} options` : 'New recipes for the day'} onClose={onClose} className={`${styles.areaSheet} ${styles.timeSheet}`}>
       <CloseButton onClick={onClose} />
-      <p className={styles.eyebrow}>4 new {meal} options</p>
-      <h2>How long <em>do you have?</em></h2>
+      <p className={styles.eyebrow}>{meal ? `4 new ${meal} options` : 'New recipes for the day'}</p>
+      <h2>How long <em>{meal ? 'do you have?' : 'per meal?'}</em></h2>
+      {note && <p>{note}</p>}
       <div>
         {COOK_TIMES.map((t) => <button key={t} aria-current={time === t || undefined} onClick={() => onPick(t)}><Icon name="clock" /><span><b>{TIME[t].label}</b><small>{TIME[t].about}</small></span><Icon name="arrow" /></button>)}
       </div>

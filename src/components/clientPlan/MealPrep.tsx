@@ -1,22 +1,23 @@
-import { useState } from 'react';
-import { prepFor, type PrepMeal } from '@/lib/clientPlan/prep';
+import { getOut, prepFor, prepJobs, type PrepMeal } from '@/lib/clientPlan/prep';
 import type { ClientPlan } from '@/lib/clientPlan/plan';
 import { dayName, plusDays } from '@/lib/clientPlan/week';
+import { PEOPLE, prepKey, ticks, useKept, usePeople } from './onPhone';
 import { amount, Icon, Photo } from './parts';
 import type { PlanActions } from './PlanApp';
 import styles from './plan.module.css';
 
-/** Cook once, relax for two days: worked out from the meals on tomorrow and the day after. */
+/** Cook once, relax for a day or two: worked out from the meals on tomorrow and the day after. */
 export default function MealPrep({ plan, act }: { plan: ClientPlan; act: PlanActions }) {
-  const { ahead, chop, fresh, twice } = prepFor(plan);
+  const [spanKept, setSpan] = useKept('plan-prep-days');
+  const span = spanKept === '1' ? 1 : 2;
+  const [people, setPeople] = usePeople();
+  const prep = prepFor(plan, span);
+  const { ahead, chop, fresh, twice } = prep;
   // Ticks are for today's session only, so they stay on this phone.
-  const store = `plan-prep-${plan.today}`;
-  const [done, setDone] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(store) ?? '[]'); } catch { return []; } });
-  const tick = (id: string) => {
-    const next = done.includes(id) ? done.filter((x) => x !== id) : [...done, id];
-    setDone(next);
-    try { localStorage.setItem(store, JSON.stringify(next)); } catch { /* private browsing: ticks last until the page closes */ }
-  };
+  const [kept, keepDone] = useKept(prepKey(plan.today));
+  const done = ticks(kept);
+  const [at] = useKept(`${prepKey(plan.today)}-at`);
+  const tick = (id: string) => keepDone(JSON.stringify(done.includes(id) ? done.filter((x) => x !== id) : [...done, id]));
   const day = (d: string) => (d === plusDays(plan.today, 1) ? 'tomorrow' : dayName(d));
   const when = (ms: PrepMeal[]) => ms.map((m) => `${day(m.day)}’s ${m.slot}`).join(' and ').replace(/^./, (c) => c.toUpperCase());
   const jobs = [...ahead.map((a) => a.recipe.key), ...chop.map((c) => c.id)];
@@ -25,8 +26,31 @@ export default function MealPrep({ plan, act }: { plan: ClientPlan; act: PlanAct
 
   return (
     <div className={styles.prep}>
-      <h1>Prep once, <em>relax for two days.</em></h1>
-      <p className={styles.lead}>{!jobs.length ? 'Nothing to prepare. Your next two days are best made fresh.' : left ? `${left} ${left === 1 ? 'job' : 'jobs'} today and your next two days are easier.` : 'All done. Your next two days just got easy.'}</p>
+      <h1>Prep once, <em>{span === 1 ? 'relax tomorrow.' : 'relax for two days.'}</em></h1>
+      <p className={styles.lead}>{!jobs.length ? 'Nothing to prepare. These meals are best made fresh.' : left ? `${left} ${left === 1 ? 'thing' : 'things'} to prepare today and ${span === 1 ? 'tomorrow is' : 'your next two days are'} easier.` : 'All done. You just made it easy for yourself.'}</p>
+      <div className={styles.prepFor}>
+        <div className={styles.choose} role="group" aria-label="Prepare for">
+          <button aria-pressed={span === 1} onClick={() => setSpan('1')}>Tomorrow</button><button aria-pressed={span === 2} onClick={() => setSpan('2')}>Next 2 days</button>
+        </div>
+        <div className={styles.people} role="group" aria-label="How many people">
+          <span>For {people} {people === 1 ? 'person' : 'people'}</span>
+          <button aria-label="One person less" disabled={people === 1} onClick={() => setPeople(people - 1)}>−</button>
+          <button aria-label="One person more" disabled={people === PEOPLE.at(-1)} onClick={() => setPeople(people + 1)}>+</button>
+        </div>
+      </div>
+      {left > 0 && (
+        <div className={styles.startPrep}>
+          <button className={styles.save} onClick={() => act.open({ type: 'prep', span, at })}>{at && prepJobs(prep).length ? 'Carry on with my prep' : 'Start my prep'}</button>
+          <p>One job at a time, with timers. We put them in the best order.</p>
+        </div>
+      )}
+      {jobs.length > 0 && (
+        <details className={styles.getOut}>
+          <summary>What to get out</summary>
+          <ul className={styles.ingredients}>{getOut(prep, people).map((i) => <li key={i.id}><span>{i.name}</span><b>{amount(i.grams)}</b></li>)}</ul>
+          {people > 1 && <p className={styles.note}>Your shopping list is for one person, so check you have enough for {people}.</p>}
+        </details>
+      )}
 
       {ahead.length > 0 && (
         <section>
@@ -35,7 +59,7 @@ export default function MealPrep({ plan, act }: { plan: ClientPlan; act: PlanAct
             {ahead.map(({ recipe, meals }) => (
               <li key={recipe.key} data-done={done.includes(recipe.key)}>
                 <span className={styles.mini}><i><Photo recipe={recipe} sizes="96px" /></i></span>
-                <span><strong>{recipe.name}</strong><small>{when(meals)}{meals.length > 1 && `. Make ${meals.length} portions`}</small><button className={styles.link} onClick={() => act.open({ type: 'view', recipeKey: recipe.key })}>See the recipe</button></span>
+                <span><strong>{recipe.name}</strong><small>{when(meals)}{meals.length * people > 1 && `. Make ${meals.length * people} portions`}</small><button className={styles.link} onClick={() => act.open({ type: 'view', recipeKey: recipe.key })}>See the recipe</button></span>
                 <Tick id={recipe.key} label={`Cooked ${recipe.name}`} />
               </li>
             ))}
@@ -58,7 +82,7 @@ export default function MealPrep({ plan, act }: { plan: ClientPlan; act: PlanAct
             {chop.map((c) => (
               <li key={c.id} data-done={done.includes(c.id)}>
                 <span><strong>{c.name}</strong><small>{when(c.meals)}</small></span>
-                <b>{amount(c.grams)}</b>
+                <b>{amount(c.grams * people)}</b>
                 <Tick id={c.id} label={`Chopped ${c.name}`} />
               </li>
             ))}

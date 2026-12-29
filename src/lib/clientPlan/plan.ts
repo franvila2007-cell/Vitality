@@ -8,12 +8,17 @@ import type { OtherSize } from './charge';
 import type { Band } from './foodCosts';
 import type { Had, HadItem, PastDay } from './log';
 import type { Progress } from './progress';
-import type { Session } from './training';
+import type { Paid } from './spend';
+import type { Routine, Session } from './training';
 import type { ClientShop } from './shopping';
 
 export const EATING_OUT = 'out';
 export const TRAINING_TIMES = ['morning', 'midday', 'evening', 'rest'] as const;
 export type TrainingTime = (typeof TRAINING_TIMES)[number];
+
+export const RATINGS = ['love', 'no'] as const;
+/** They love it, or it's not for them */
+export type Rating = (typeof RATINGS)[number];
 
 export type PlanMacros = { kcal: number; protein: number; carbs: number; fat: number };
 export type ClientRecipe = PlanMacros & {
@@ -30,6 +35,8 @@ export type ClientRecipe = PlanMacros & {
   /** grams is null for a pinch of something */
   ingredients: { id: string; /** the food in My kitchen this is */ food: string; name: string; group: IngredientCategory; grams: number | null; /** what it usually costs next to other foods, never a price */ cost: Band }[];
   steps: RecipeStep[];
+  /** What they thought of it */
+  rating: Rating | null;
   /** Made from their own kitchen: the day, and the foods they still need. Null for the plan's own recipes. */
   kitchen: { made: string; toBuy: string[]; /** not at home, but on their shopping list when it was written */ listed: string[]; /** one of the newest options for its meal */ latest: boolean; /** still looking for its photo */ looking: boolean } | null;
 };
@@ -73,7 +80,7 @@ export type ClientMeal = {
   /** What they'll order, when eating out */
   order: string | null;
 };
-export type ClientDay = { date: string; meals: ClientMeal[]; /** snacks and drinks */ extra: Had | null };
+export type ClientDay = { date: string; meals: ClientMeal[]; /** snacks and drinks */ extra: Had | null; /** glasses of water */ water: number };
 /** Somewhere to eat, with only the orders this client may have. Numbers are a rough guess. */
 export type OutOrder = PlanMacros & { key: string; name: string; /** a tip for ordering it */ ask: string; breakfast: boolean };
 export type OutPlace = { key: string; name: string; orders: OutOrder[] };
@@ -97,10 +104,14 @@ export type ClientPlan = {
   shopId: string | null;
   /** In the basket already, as "Monday|ingredient id" */
   bought: string[];
+  /** What they typed that they paid, this week and the last ones */
+  paid: Paid;
   progress: Progress;
   out: OutPlace[];
   /** Training of the last weeks, oldest first */
   sessions: Session[];
+  /** Workouts they saved to do again */
+  routines: Routine[];
   /** Days before this week, oldest first */
   history: PastDay[];
   /** Foods tracked before this week, newest first */

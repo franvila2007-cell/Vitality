@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { guidesFor } from '@/lib/clientPlan/howto';
 import type { ClientRecipe } from '@/lib/clientPlan/plan';
+import { useAwake, usePeople } from './onPhone';
 import { amount, CloseButton, Photo, Sheet } from './parts';
 import styles from './plan.module.css';
 
@@ -19,24 +20,13 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
   const [n, setN] = useState(Math.min(startAt, recipe.steps.length - 1));
   const [side, setSide] = useState<'foods' | 'tips' | null>(null);
   const guides = guidesFor(recipe);
+  const [people] = usePeople();
   const text = useRef<HTMLParagraphElement>(null);
   const step = recipe.steps[n];
   const last = n === recipe.steps.length - 1;
   const left = timeLeft(n);
 
-  // Keep the screen on while cooking, where the phone allows it.
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let over = false;
-    const keep = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const l = await navigator.wakeLock?.request('screen').catch(() => null);
-      if (over) l?.release(); else lock = l ?? null;
-    };
-    keep();
-    document.addEventListener('visibilitychange', keep);
-    return () => { over = true; document.removeEventListener('visibilitychange', keep); lock?.release(); };
-  }, []);
+  useAwake();
 
   const go = (to: number) => { setN(to); setSide(null); text.current?.parentElement?.scrollTo(0, 0); };
 
@@ -58,7 +48,7 @@ export default function CookMode({ recipe, startAt, timeLeft, onTimer, onStopTim
         {side === 'tips'
           ? <div className={styles.tips}>{guides.map((g) => <section key={g.key}><h3>{g.title}</h3><ul>{g.steps.map((s) => <li key={s}>{s}</li>)}</ul><p><b>It’s ready when:</b> {g.ready}</p></section>)}</div>
           : side === 'foods'
-          ? <ul className={styles.ingredients}>{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams)}</b></li>)}</ul>
+          ? <ul className={styles.ingredients}>{people > 1 && <li><span>For {people} people</span></li>}{recipe.ingredients.map((i) => <li key={i.name}><span>{i.name}</span><b>{amount(i.grams === null ? null : i.grams * people)}</b></li>)}</ul>
           : (
             <>
               <p ref={text} key={n} aria-live="polite" data-long={step.text.length > 110}>{step.text}</p>

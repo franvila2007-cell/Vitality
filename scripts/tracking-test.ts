@@ -55,9 +55,9 @@ async function main() {
 
   // ── training ──────────────────────────────────────────────────────────────
   const lift = (kg: number | null, name = 'Squat') => ({ name, kg, reps: 8, sets: 3 });
-  const s = (day: string, ...lifts: ReturnType<typeof lift>[]): Session => ({ day, kind: 'weights', minutes: null, lifts });
+  const s = (day: string, ...lifts: ReturnType<typeof lift>[]): Session => ({ day, kind: 'weights', minutes: null, lifts: toLifts(lifts)!, title: null, km: null, effort: null, note: null });
   check('a best is only a best after a first time', !newBests([], s('2026-12-02', lift(60))).length && newBests([s('2026-12-01', lift(60))], s('2026-12-02', lift(62.5, 'squat'))).length === 1 && !newBests([s('2026-12-01', lift(60))], s('2026-12-02', lift(60))).length);
-  check('lifts go from first to best', JSON.stringify(liftProgress([s('2026-12-08', lift(65)), s('2026-12-01', lift(60)), s('2026-12-15', lift(62))])) === JSON.stringify([{ name: 'Squat', first: 60, best: 65, times: 3 }]));
+  check('lifts go from first to best', (([l]) => l.first.kg === 60 && l.best.kg === 65 && l.times === 3 && l.days.map((x) => x.top.kg).join() === '60,65,62')(liftProgress([s('2026-12-08', lift(65)), s('2026-12-01', lift(60)), s('2026-12-15', lift(62))])));
   check('odd lifts are refused, bodyweight is fine', toLifts([lift(null)]) !== null && [lift(0), lift(900), { ...lift(5), reps: 0 }, { ...lift(5), sets: 1.5 }, { ...lift(5), name: ' ' }, { ...lift(5), reps: NaN }].every((l) => toLifts([l]) === null));
 
   // ── the page ──────────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ async function main() {
   await say({ action: 'trained', day: today, kind: 'weights', minutes: 50, lifts: [lift(62.5)] });
   await say({ action: 'trained', day: today, kind: 'walk', minutes: null, lifts: [lift(1)] });
   plan = (await open()).plan;
-  check('one row per kind a day, the last one counts; a walk has no lifts', plan.sessions.length === 2 && plan.sessions.find((x) => x.kind === 'weights')!.lifts[0].kg === 62.5 && !plan.sessions.find((x) => x.kind === 'walk')!.lifts.length, plan.sessions);
+  check('one row per kind a day, the last one counts; a walk has no lifts', plan.sessions.length === 2 && plan.sessions.find((x) => x.kind === 'weights')!.lifts[0].sets[0].kg === 62.5 && !plan.sessions.find((x) => x.kind === 'walk')!.lifts.length, plan.sessions);
   check('odd training is refused', await refused({ action: 'trained', day: today, kind: 'constructor', minutes: 5, lifts: [] }) && await refused({ action: 'trained', day: today, kind: 'cardio', minutes: 0, lifts: [] }) && await refused({ action: 'trained', day: plusDays(today, 1), kind: 'cardio', minutes: 5, lifts: [] }) && await refused({ action: 'trained', day: today, kind: 'weights', minutes: 5, lifts: [lift(-1)] }));
   await say({ action: 'untrained', day: today, kind: 'walk' });
   check('a session can be deleted', (await open()).plan.sessions.length === 1);
@@ -140,7 +140,7 @@ async function main() {
   check('weighing alone isn’t a check-in', roadmap({ checkins: [{ day: today, kg: 80, hunger: null, energy: null }], meals: 0, charged: 0, fullDays: 0 })[2].done === false);
   check('odd weights are refused, and any weight for under 18s', await refused({ action: 'weigh', kg: '9' }) && await refused({ action: 'weigh', kg: null }) && await refused({ action: 'weigh', kg: 45 }) && await refused({ action: 'weigh', kg: 60 }, 1));
   const coach = await activityWeek(admin, ['r1', 'r2']);
-  check('the coach sees training', coach.length === 1 && coach[0].sessions.length === 1 && coach[0].sessions[0].lifts[0].kg === 62.5, coach);
+  check('the coach sees training', coach.length === 1 && coach[0].sessions.length === 1 && coach[0].sessions[0].lifts[0].sets[0].kg === 62.5, coach);
   check('nothing private on the page', !/91\.7|187|Secret|secret/.test(JSON.stringify(plan)));
 
   // ── reading typed food ────────────────────────────────────────────────────

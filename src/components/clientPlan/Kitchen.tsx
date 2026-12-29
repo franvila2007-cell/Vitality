@@ -15,19 +15,20 @@ const Card = ({ recipe: r, cost, onOpen }: { recipe: ClientRecipe; cost: number 
     <span><Photo recipe={r} sizes="(min-width: 600px) 340px, 88vw" tag /></span>
     <strong>{r.name}</strong>
     <small>{r.minutes !== null && `About ${r.minutes} min, `}{num(r.kcal)} kcal, {r.protein} g protein{cost !== null && `, about ${euro(cost)}`}</small>
-    <small data-buy={r.kitchen!.toBuy.length > 0}>{r.kitchen!.toBuy.length ? `To buy: ${r.kitchen!.toBuy.join(' and ')}` : r.kitchen!.listed.length ? 'At home or on your shopping list' : 'You have everything'}</small>
+    {r.kitchen ? <small data-buy={r.kitchen.toBuy.length > 0}>{r.kitchen.toBuy.length ? `To buy: ${r.kitchen.toBuy.join(' and ')}` : r.kitchen.listed.length ? 'At home or on your shopping list' : 'You have everything'}</small> : <small>From your plan</small>}
   </button>
 );
 
 /** What they always have and love, and recipes made from it. */
-export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** the meal on the table now */ first: ClientMeal['slot']; act: PlanActions }) {
+export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** the meal on the table now */ first: ClientMeal['slot'] | 'every'; act: PlanActions }) {
   const { kitchen } = plan;
   const [slot, setSlot] = useState<ClientMeal['slot'] | 'every'>(first);
   const [prep, setPrep] = useState(false);
   const [more, setMore] = useState<string[]>([]);
   const shop = plan.shops.find((s) => s.id === plan.shopId) ?? null;
   const made = plan.recipes.filter((r) => r.kitchen);
-  const earlier = made.filter((r) => !r.kitchen!.latest).slice(0, 12);
+  const earlier = made.filter((r) => !r.kitchen!.latest && r.rating !== 'love').slice(0, 12);
+  const loved = plan.recipes.filter((r) => r.rating === 'love');
   const card = (r: ClientRecipe) => <Card key={r.key} recipe={r} cost={shop && plateCost(shop, r)} onOpen={() => act.open({ type: 'view', recipeKey: r.key })} />;
   const foods = kitchen.foods;
   const { making } = kitchen;
@@ -68,11 +69,17 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
               : <>
                   <div>{options.map(card)}</div>
                   {kitchen.failed.includes(m) && <p role="status" className={styles.hint}>We couldn’t write good new ones this time. These are your last options.</p>}
-                  {canMake(kitchen) && kitchen.left > 0 && <button className={styles.refresh} onClick={() => act.fresh(m)}><Icon name="refresh" />Refresh {m}</button>}
+                  {canMake(kitchen) && kitchen.left > 0 && <button className={styles.refresh} onClick={() => act.fresh([m])}><Icon name="refresh" />Refresh {m}</button>}
                 </>}
           </section>
         );
       })}
+      {loved.length > 0 && (
+        <section className={styles.made} aria-label="Your favourites">
+          <h2>Your <em>favourites</em></h2>
+          <div>{loved.map(card)}</div>
+        </section>
+      )}
       {earlier.length > 0 && (
         <details className={`${styles.made} ${styles.earlier}`}>
           <summary>Earlier options ({earlier.length})</summary>
@@ -140,7 +147,7 @@ export default function Kitchen({ plan, first, act }: { plan: ClientPlan; /** th
               </div>
             )}
             <div className={styles.acts}>
-              <button className={styles.primary} disabled={!canMake(kitchen) || kitchen.left < asks || busy} onClick={() => act.make(slot)}>{slot === 'every' ? 'Make 4 options for every meal' : `Make 4 ${slot} options`}</button>
+              <button className={styles.primary} disabled={!canMake(kitchen) || kitchen.left < asks || busy} onClick={() => act.make(slot === 'every' ? plan.slots.map((s) => s.slot) : [slot])}>{slot === 'every' ? 'Make 4 options for every meal' : `Make 4 ${slot} options`}</button>
             </div>
             <p aria-live="polite">
               {!kitchen.left ? 'That’s all the new recipes for now. Come back tomorrow.'
